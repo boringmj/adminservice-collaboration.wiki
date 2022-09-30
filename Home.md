@@ -1,1 +1,2 @@
-Welcome to the adminservice-collaboration wiki!
+### 帮助
+[我该如何开始?](准备)
