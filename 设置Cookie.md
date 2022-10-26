@@ -43,7 +43,7 @@ use AdminService\Request;
 // 设置 Cookie 并强制同步
 Request::setCookie('name','value',true)
 // 设置 Cookie 并设置具体设置
-Request::setCookie('name',array(
+Request::setCookie('name1',array(
     'value1',
     'expire'=>60 // 设置过期时间
 ));
