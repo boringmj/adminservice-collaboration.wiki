@@ -1,4 +1,39 @@
+### 时间
 2022/11/05
+### MySql
+```
+--
+-- 表的结构 `admin_service_system_info`
+--
+
+CREATE TABLE IF NOT EXISTS `admin_service_system_info` (
+  `id` int unsigned NOT NULL,
+  `app_id` varchar(32) NOT NULL,
+  `app_key` varchar(32) NOT NULL,
+  `timestamp` int NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
+
+--
+-- Indexes for dumped tables
+--
+
+--
+-- Indexes for table `admin_service_system_info`
+--
+ALTER TABLE `admin_service_system_info`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- AUTO_INCREMENT for dumped tables
+--
+
+--
+-- AUTO_INCREMENT for table `admin_service_system_info`
+--
+ALTER TABLE `admin_service_system_info`
+  MODIFY `id` int unsigned NOT NULL AUTO_INCREMENT;
+```
+### PHP
 ```
 <?php
 
