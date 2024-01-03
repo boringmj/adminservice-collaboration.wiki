@@ -98,4 +98,4 @@ echo Request::getCookie('name','default');
 \
 \
 \
-[<返回信息](返回信息) | [设置Header>](设置Header)
+[<返回类型](返回类型) | [设置Header>](设置Header)
