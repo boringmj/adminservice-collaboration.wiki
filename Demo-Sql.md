@@ -1,7 +1,7 @@
 ### 时间
 2023/12/25
 ### MySql
-```
+```mysql
 --
 -- 表的结构 `admin_service_system_info`
 --
@@ -34,7 +34,7 @@ ALTER TABLE `admin_service_system_info`
   MODIFY `id` int unsigned NOT NULL AUTO_INCREMENT;
 ```
 ### PHP
-```
+```php
 <?php
 
 namespace app\index\model;
