@@ -1,13 +1,19 @@
 ### 时间
 2026/08/21
 ### ORM 简介
-ORM 层(`base\Model` + `base\ModelQueryBuilder` + `base\ModelCollection`)构建在 DBAL 之上, 采用现代风格: **实体(Model)与查询构建器分离**, 静态入口。\
-可运行示例: `AdminService/app/demo/controller/OrmDemo.php`, 访问 `http://localhost:8000/demo/OrmDemo`。\
-底层数据库能力见 [数据库示例](Demo-Sql)。
+ORM 层(`base\Orm\`: `Model` + `ModelQueryBuilder` + `ModelCollection` + `Paginator` + `Relation`/`HasMany`/`HasOne`/`BelongsTo`/`BelongsToMany`)构建在 DBAL 之上, 采用现代风格: **实体(Model)与查询构建器分离**, 静态入口。\
+可运行示例: `AdminService/app/demo/controller/OrmDemo.php`, 访问:
+```
+http://localhost:8000/demo/OrmDemo            // 完整 ORM 示例
+http://localhost:8000/demo/OrmDemo/relation   // 关系示例(hasMany/belongsTo/belongsToMany/预加载/关系写入/嵌套预加载)
+```
+底层数据库能力见 [数据库示例](Demo-Sql)。所有 ORM 能力(查询/分页/关系/时间戳/软删除)都是**跨数据库**的——构建的是 DBAL 语义查询对象, SQL 由方言/编译器生成。
 
 ### 定义模型
 ```php
-use base\Model;
+use base\Orm\Model;
+use base\Orm\HasMany;
+use base\Orm\BelongsTo;
 
 class User extends Model {
 
@@ -18,6 +24,10 @@ class User extends Model {
     // 批量赋值白名单(create()/fill() 只写这些字段)
     protected array $fillable=['name','age','status'];
 
+    // 关系声明(见"关系"一节)
+    public function orders(): HasMany {
+        return $this->hasMany(Order::class);
+    }
 }
 ```
 
@@ -26,7 +36,7 @@ class User extends Model {
 $user = User::find(1);                              // ?User(按主键, 软删模型默认排除已删)
 
 $users = User::query()
-    ->where('age', 18, '>=')
+    ->where('age', 18, '>=')   // 注意参数顺序: (字段, 值, 操作符)
     ->orderBy('id', 'DESC')
     ->limit(10)
     ->get();                                        // ModelCollection
@@ -39,6 +49,21 @@ $names = User::query()->limit(5)->pluck('name');            // 字段值列表
 User::where('status', 1)->orderBy('id')->get();
 ```
 查询条件与 [数据库示例](Demo-Sql) 中的 `Query` 一致: `where`/`whereIn`/`whereBetween`/`whereNull`/`whereGroup`/`join`/`order`/`group`/`limit`/`offset`/`field`/`distinct`/`lock` 等均可用。
+
+### 分页
+```php
+// 查询能力: 返回 Paginator(当前页集合 + 分页元信息)
+$page = User::query()->where('status', 1)->paginate(10, 2);   // 每页10条, 第2页
+
+$page->items();          // ModelCollection(当前页模型)
+$page->total();          // 总记录数
+$page->perPage();        // 每页条数
+$page->currentPage();    // 当前页码
+$page->lastPage();       // 总页数
+$page->hasMorePages();   // 是否还有下一页
+$page->isEmpty();        // 是否为空
+$page->toArray();        // ['items','total','per_page','current_page','last_page']
+```
 
 ### 写入
 ```php
@@ -56,6 +81,52 @@ $user->delete();
 // 批量操作(需带条件)
 User::query()->where('status', 0)->delete();
 User::query()->where('status', 0)->update(['status'=>1]);
+```
+
+### 关系(hasMany / hasOne / belongsTo / belongsToMany)
+在模型中声明关系方法, 关系对象继承查询构建器(自带外键约束), 可继续链式查询。
+```php
+class User extends Model {
+    public function orders(): HasMany       { return $this->hasMany(Order::class); }    // orders.user_id = users.id
+    public function profile(): HasOne       { return $this->hasOne(Profile::class); }   // profiles.user_id = users.id
+    public function roles(): BelongsToMany  { return $this->belongsToMany(Role::class); } // role_user(user_id, role_id)
+}
+class Order extends Model {
+    public function user(): BelongsTo       { return $this->belongsTo(User::class); }   // orders.user_id = users.id
+}
+```
+```php
+// 链式查询(关系即查询构建器, 可加条件/排序/分页)
+$user->orders()->where('status', 1)->orderBy('id')->get();
+
+// 惰性加载(property 访问, 触发一次查询)
+$user->orders;      // ModelCollection(该用户的订单)
+$order->user;       // ?User(订单所属用户)
+$user->roles;       // ModelCollection(该用户的角色, 中间表 + 相关表两次查询)
+
+// 预加载(避免 N+1: 只发"父集合 + 关联批量"几条 SQL)
+User::with('orders')->get();
+Order::with('user')->limit(10)->get();
+User::with('roles')->get();          // 多对多预加载 = 父集合 + 中间表 + 相关表 三次查询
+```
+- 默认外键 = 父模型类名 snake + `_id`(`User` → `user_id`), 默认主键 = 模型主键; 可显式传 `$this->hasMany(Order::class, 'author_id', 'id')`
+- 多对多默认中间表 = 双方表名按字母序拼接(`User`↔`Role` → `role_user`), 默认中间表键 = 双方 snake + `_id`; 可显式传 `$this->belongsToMany(Role::class, 'user_role', 'user_id', 'role_id', 'id', 'id')`
+- 关联模型若启用软删除, 关系查询/预加载自动带上 `deleted_at IS NULL`
+
+### 关系写入
+通过关系方法创建关联记录, 自动补外键。
+```php
+$user->orders()->create(['order_no'=>'...', 'amount'=>100]);   // 自动写入 orders.user_id = users.id
+$user->profile()->create(['bio'=>'...']);                      // 自动写入 profiles.user_id = users.id
+```
+- `belongsTo` 不支持 create(外键在子模型一侧, 语义应由子模型直接创建), 调用会抛 `OrmException`
+- 父模型未持久化(主键为空)时创建会抛 `OrmException`
+
+### 嵌套预加载
+`with('a.b')` 会先加载 a, 再在 a 的模型集合上批量加载 b, 逐层避免 N+1。
+```php
+User::with('orders.user')->get();   // users → orders → 每单的 user, 共三次批量查询
+$user->orders->first()->user;       // 已加载, 不再发额外查询
 ```
 
 ### 自动时间戳
@@ -82,8 +153,9 @@ Post::query()->where(...)->forceDelete(); // 批量物理删
 ### 规则与注意事项
 1. **表名不加自动复数化**: 类名直转下划线小写(`User`→`user`, `SystemInfo`→`system_info`)。表名不一致(如复数 `users`)必须显式 `$table='users'`。
 2. **表前缀由 DBAL 编译期统一添加**: `$table='users'` + 前缀 `admin_service_` → 实际表 `admin_service_users`。模型里写**不带前缀**的表名。
-3. **`fillable` 白名单**: `create()`/`fill()` 只写白名单字段; 空数组 = 全部字段可赋。**生产环境建议显式声明白名单** 防止批量赋值注入。
-4. **时间戳/软删除依赖表结构**: 需表含 `created_at`/`updated_at`/`deleted_at` 列(缺列会报错, 可用 `$timestamps=false` 或 `$softDelete=false` 关闭)。
-5. **更新/删除必须带条件**: 批量 `update()`/`delete()` 若无 where 会抛异常。
-6. **`where('col', null)` 自动转为 `IS NULL`**。
-7. **ORM 整体在 `base\`**: 只依赖 `base\Database\`, 不依赖 core。
+3. **`where` 参数顺序**: `where(字段, 值, 操作符)`, 如 `where('age', 18, '>=')`。**不是** Laravel 的 `where(字段, 操作符, 值)`(会报"Unsupported where operator")。
+4. **`fillable` 白名单**: `create()`/`fill()` 只写白名单字段; 空数组 = 全部字段可赋。**生产环境建议显式声明白名单** 防止批量赋值注入。
+5. **时间戳/软删除依赖表结构**: 需表含 `created_at`/`updated_at`/`deleted_at` 列(缺列会报错, 可用 `$timestamps=false` 或 `$softDelete=false` 关闭)。
+6. **更新/删除必须带条件**: 批量 `update()`/`delete()` 若无 where 会抛异常。
+7. **`where('col', null)` 自动转为 `IS NULL`**。
+8. **ORM 整体在 `base\Orm\`**: 只依赖 `base\Database\`, 不依赖 core; 跨数据库(换方言/编译器即可在其它数据库运行)。
