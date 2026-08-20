@@ -1,199 +1,168 @@
 ### 时间
-2023/12/25
-### MySql
-```mysql
---
--- 表的结构 `admin_service_system_info`
---
-
-CREATE TABLE IF NOT EXISTS `admin_service_system_info` (
-  `id` int unsigned NOT NULL,
-  `app_id` varchar(32) NOT NULL,
-  `app_key` varchar(32) NOT NULL,
-  `timestamp` int NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
-
---
--- Indexes for dumped tables
---
-
---
--- Indexes for table `admin_service_system_info`
---
-ALTER TABLE `admin_service_system_info`
-  ADD PRIMARY KEY (`id`);
-
---
--- AUTO_INCREMENT for dumped tables
---
-
---
--- AUTO_INCREMENT for table `admin_service_system_info`
---
-ALTER TABLE `admin_service_system_info`
-  MODIFY `id` int unsigned NOT NULL AUTO_INCREMENT;
+2026/08/21(新 DBAL 版, 替代旧的 Model 用法)
+### 数据库示例
+新数据库层基于 `Query` 流式构建器 + `Db` 门面, 旧的 `Model` 用法已移除(破坏性更新)。\
+完整可运行的示例在 `AdminService/app/demo/controller/DatabaseDemo.php`, 访问:
 ```
-### PHP
+http://localhost:8000/demo/DatabaseDemo        // 完整示例(返回所有 SQL 与结果)
+http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
+```
+测试数据脚本: `AdminService/app/demo/sql/database.sql`(建 `admin_service_users` / `admin_service_orders` 表并插入数据, 表前缀 `admin_service_`)。
+
+### 使用前提
+1. 在 `.env` 或 `AdminService/config/database.php` 中配置数据库连接(`database.connections.default`)
+2. 执行 `AdminService/app/demo/sql/database.sql` 创建示例表
+3. 启动服务: `php start`
+
+### 基本用法
 ```php
-<?php
+use base\Database\Db;
+use base\Database\Query\Query;
 
-namespace app\index\model;
-
-use base\Model;
-
-class Sql extends Model {
-
-    public string $table_name='admin_service_system_info'; // 数据表名(默认不启用自动添加数据表前缀)
-
-    public function test() {
-        // 使用 $table_name 作为表名
-
-        /** 简单说明
-         * 
-         * 1. 数据库事务非强制开启, 如需使用请自行开启
-         * 2. 所有方法均可能抛出 \PDOException 异常和 \AdminService\Exception 异常
-         * 3. 更新 和 删除 均需提供 where 条件 或 包含主键的数据, 否则会抛出异常
-         * 4. 现在已经支持 order 和 limit 了
-         * 5. 现在已经可以通过更加复杂的 whereEx 构造复合型 where 了,同时也支持构造 OR 语句
-         * 6. 需要注意的是, whereEx 为了更方便以及更合理, 参数由 (<字段>,<值>,[操作符]) 改为 (<字段>,<值/操作符>,[操作符:<值>])
-         *      例如 where 的 ("id",$id,"=") 在 whereEx 中你可以这样写: ("id",$id) 或者 ("id","=",$id)
-         */
-
-        # 开启事务
-        $this->beginTransaction();
-        try {
-            # 插入数据
-            $this->insert(
-                array(
-                    'app_id'=>time(),
-                    'app_key'=>md5(time()),
-                    'timestamp'=>time()
-                ),
-                array(
-                    'app_id'=>'a'.time(),
-                    'app_key'=>md5(time()),
-                    'timestamp'=>time()
-                )
-            );
-            # 通过主键更新数据(默认主键为id,暂不支持自定义主键)
-            $this->update(
-                array(
-                    'id'=>1, // 主键
-                    'app_id'=>time(),
-                    'app_key'=>md5(time()),
-                    'timestamp'=>time()
-                )
-            );
-            # 通过where条件更新数据(值得说明,where会对下一个update的所有数据生效,但如果有数据包含主键,则同样会使用主键作为条件)
-            $this->where('id',2,'>=')->where('id',3,'<')->update(
-                array(
-                    'id'=>2, // 主键,与where条件是 AND 关系
-                    'app_id'=>time(),
-                    'app_key'=>md5(time()),
-                    'timestamp'=>time()
-                ),
-                array(
-                    'app_id'=>'a'.time(),
-                    'app_key'=>md5(time()),
-                    'timestamp'=>time()
-                )
-            );
-            # 通过主键删除数据(默认主键为id,暂不支持自定义主键)
-            $this->delete(3);
-            $this->delete(array(4,5));
-            # 通过where条件删除数据
-            $this->where('id',6,'>=')->delete();
-        } catch(\AdminService\Exception $e) {
-            # 回滚事务
-            $this->rollBack();
-            return $e->getMessage();
-        }
-        # 提交事务
-        $this->commit();
-
-        # 查询一条数据(find 方法同样支持 select 方法的所有功能, 但是只会返回一条数据)
-        // return $this->find(); 
-
-        // 补充说明, 下面是一条极其复杂的SQL语句, 解释了诸多新特性, 可以尝试修改并查看SQL语句的变化
-        return array(
-            'data'=>$this->where('id',1)->whereEx(array('app_id','LIKE','op%'))->whereEx(array(
-                array('id',2),
-                array('app_key','LIKE','op%'),
-                array(
-                    array('id',3),
-                    array('app_key','LIKE','op%')
-                ),
-                'OR'
-            ))->order('id DESC')->limit(1,1)->select(),
-            'sql'=>$this->getLastSql()
-        );
-
-        # 查询全部
-        // return $this->select();
-        // return $this->select('*');
-        # 反回迭代器(当数据量过大时,建议使用迭代器,否则可能会导致内存溢出)
-        // return $this->iterator()->select();
-        # 查询指定字段
-        // return $this->select('id');
-        // return $this->select(array('id','app_id'));
-        // return $this->select(['id','app_id']);
-        # 查询指定条件(链式)
-        //return $this->where('id',1)->select();
-        // return $this->where('id',1,'>=')->select();
-        // return $this->where('app_id','oP%','LIKE')->select();
-        // return $this->where('id',1)->where('app_id','oP%','LIKE')->select();
-        /* return $this->where(array(
-            'id'=>1,
-            'app_id'=>'oPxovtNTFoK3Tazcs1JWYY1662356577'
-        ))->select(); */
-        /* return $this->where(array(
-            'id'=>array(1,'='),
-            'app_id'=>array('oP%','LIKE')
-        ))->select(); */
-        /* return $this->where(array(
-            'id'=>1,
-            'app_id'=>array('oP%','LIKE')
-        ),null,'=')->select(); */
-        /* return $this->where(
-            array(
-                array('id',1),
-                array('app_id','oP%','LIKE')
-            )
-        )->select(); */
-         # 查询指定条件(非链式)
-        /* $this->where('id',1);
-        return $this->select(); */
-
-        # 使用order排序(仅对 select 和 find 生效),可以多次调用
-        // return $this->order('id')->select();
-        # 目前是支持使用“`”符号的
-        // return $this->order('`id`')->select();
-        # 自定义排序方式 ASC DESC,请注意必须使用单个空格分隔
-        // return $this->order('id DESC')->select();
-        # 多个排序方式
-        // return $this->order(array('id','DESC'),array('app_id','ASC'))->select();
-        // return $this->order('id DESC','app_id ASC')->select();
-        // return $this->order('`id` DESC',array('`app_id`','ASC'))->select();
-        
-        # 使用limit限制(仅对 select 生效)且仅生效最后一个limit
-        // return $this->limit(1)->select();
-        // return $this->limit(1,2)->select();
-
-        # 获取最后一次执行的SQL语句
-        // return $this->getLastSql();
-
-        /* // 这种写法我们不会支持, 因为这将与其他写法产生不必要的冲突
-        return $this->where(
-            array('id',1),
-            array('app_id','oP%','LIKE')
-        )->select(); */
-    }
-
-    public function demo() {
-        // 传入表名,且自动添加前缀
-        return $this->table('system_info')->where('id',1)->select(array('id','app_key'));
-    }
-}
-
-
+$db=Db::fromConfig();           // 默认连接
+// $db=Db::fromConfig('log');   // 切换命名连接
 ```
+
+### 查询
+```php
+// 查询全部字段
+$result=$db->query(Query::select()->from('users'));
+$rows=$result->getResults()->toArray();       // 行数组
+$result->getResults()->count();               // 行数
+$result->getResults()->isEmpty();             // 是否为空
+
+// 查询指定字段(逗号分隔字符串 / 数组 / 多次调用)
+$db->query(Query::select()->from('users')->field('id,name'));
+$db->query(Query::select()->from('users')->field(array('id','name')));
+
+// 字段别名与表限定
+$db->query(Query::select()->from('users','u')
+    ->field('u.id')
+    ->field(array('u.name'=>'nickname')));
+
+// 去重 / 排序 / 分页 / 分组
+$db->query(Query::select()->from('users')->distinct()->field('status'));
+$db->query(Query::select()->from('users')->order('id','DESC'));
+$db->query(Query::select()->from('users')->limit(10));
+$db->query(Query::select()->from('users')->limit(10,20));  // LIMIT 10 OFFSET 20
+$db->query(Query::select()->from('users')->offset(20));
+$db->query(Query::select()->from('users')->group('status'));
+```
+
+### 条件(where)
+```php
+// 比较操作符: =, >, <, >=, <=, !=, <>, LIKE, NOT LIKE
+Query::select()->from('users')->where('id',1);
+Query::select()->from('users')->where('age',18,'>=');
+Query::select()->from('users')->where('name','张%','LIKE');
+
+// IN / NOT IN / BETWEEN / IS NULL(传 null 值自动转为 IS NULL)
+Query::select()->from('users')->whereIn('status',array(1,2,3));
+Query::select()->from('users')->whereNotIn('status',array(4,5));
+Query::select()->from('users')->whereBetween('age',18,60);
+Query::select()->from('users')->whereBetween('age',18,60,true); // NOT BETWEEN
+Query::select()->from('users')->whereNull('deleted_at');
+Query::select()->from('users')->whereNull('deleted_at',true);   // IS NOT NULL
+Query::select()->from('users')->where('deleted_at',null);       // 自动 IS NULL
+
+// 链式条件默认 AND; 嵌套分组用 whereGroup
+Query::select()->from('users')
+    ->where('status',1)
+    ->whereGroup('OR',function($q) {
+        $q->where('age',30,'<')->where('name','张%','LIKE');
+    });   // WHERE status = ? AND (age < ? OR name LIKE ?)
+
+// 带表限定的条件
+Query::select()->from('users','u')->where('u.id',1);
+```
+
+### 单条查询
+```php
+// find 自动附加 LIMIT 1
+$db->query(Query::find()->from('users')->where('id',1));
+```
+
+### 写入
+```php
+// 插入单行 / 多行(一次 INSERT 多组 VALUES)
+$db->query(Query::insert(array('name'=>'张三','age'=>20,'status'=>1))->from('users'));
+$db->query(Query::insert(array(
+    array('name'=>'李四','age'=>21,'status'=>1),
+    array('name'=>'王五','age'=>22,'status'=>1),
+))->from('users'));
+// 插入后获取自增主键
+$result=$db->query(Query::insert(array('name'=>'张三','age'=>20,'status'=>1))->from('users'));
+$newId=$result->getLastInsertId();
+
+// 更新 / 删除(必须带 where 条件)
+$db->query(Query::update(array('name'=>'张三三','age'=>21))->from('users')->where('id',1));
+$db->query(Query::delete()->from('users')->where('status',0));
+// 按主键删除
+$db->query(Query::delete()->from('users')->whereIn('id',array(10,11)));
+```
+
+### 聚合统计
+```php
+$db->query(Query::count()->from('users'));                                  // COUNT(*)
+$db->query(Query::count()->from('users')->distinct()->field('status'));     // COUNT(DISTINCT status)
+$db->query(Query::count()->from('users')->group('status'));                 // 分组统计
+```
+
+### 关联查询
+```php
+// 字段对字段
+$db->query(Query::select()->from('users','u')
+    ->join('left','orders o',array(array('u.id','=','o.user_id')))
+    ->field('u.id')
+    ->field('o.id','order_id'));
+// 关联条件标量右值(绑定为参数)
+$db->query(Query::select()->from('users','u')
+    ->join('inner','orders o',array(array('u.status','=',1))));
+```
+
+### 行锁(需在事务内生效)
+```php
+Query::select()->from('users')->where('id',1)->lock();          // FOR UPDATE
+Query::select()->from('users')->where('id',1)->lock('shared');  // LOCK IN SHARE MODE
+```
+
+### 事务
+```php
+// 事务作用域: 回调内所有查询在同一个连接上执行, 抛异常自动回滚, 支持嵌套(保存点)
+$db->transaction(function($tx) {
+    $tx->query(Query::insert(array('name'=>'事务A','age'=>30,'status'=>1))->from('users'));
+    $tx->query(Query::update(array('status'=>2))->from('users')->where('id',1));
+    $tx->transaction(function($tx) {   // 嵌套事务
+        $tx->query(Query::insert(array('name'=>'内层','age'=>32,'status'=>1))->from('users'));
+    });
+});
+
+// 手动事务
+$db->beginTransaction();
+$db->query(Query::insert(array('name'=>'手动','age'=>33,'status'=>1))->from('users'));
+$db->commit();   // 或 $db->rollBack();
+```
+
+### 原生 SQL
+```php
+// 构建器无法表达的语句(DDL / SHOW / SET 等)
+$result=$db->raw('SHOW TABLES');
+$db->raw('SET SESSION ...');
+```
+
+### 错误处理
+```php
+// 执行失败时 Result 的 success 为 false, error 携带错误信息(不抛异常)
+$result=$db->query(Query::select()->from('not_exist_table'));
+if(!$result->isSuccess())
+    echo $result->getError();   // SQLSTATE[42S02]: ... Table doesn't exist
+// 连接配置缺失会抛 base\Database\Exception\ConfigException
+// 连接失败会抛 base\Database\Exception\ConnectionException
+```
+
+### 与旧版(Model)的差异(破坏性更新)
+1. 移除 `base\Model`、`base\Database` 门面、`SqlDrive`、`sql\Mysql`
+2. `whereEx` 改为 `whereGroup`; `order('id DESC')` 字符串形式改为 `order('id','DESC')`
+3. `update` 不再自动把 `id` 作为 where; 更新/删除必须显式 `where`
+4. `getLastSql` 移除, 改从 `Result::getSql()` 获取
+5. 表前缀由编译器按配置统一添加
