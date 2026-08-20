@@ -14,6 +14,23 @@ http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
 2. 执行 `AdminService/app/demo/sql/database.sql` 创建示例表
 3. 启动服务: `php start`
 
+### 方言与编译器绑定
+连接配置支持**手动绑定方言/编译器类**(可选, 未指定默认 MySQL):
+```php
+'connections'=>array(
+    'default'=>array(
+        'type'=>'mysql',
+        // 手动绑定自定义方言/编译器(可选)
+        'dialect'=>\base\Database\Sql\Dialect\MysqlDialect::class,
+        'compiler'=>\base\Database\Sql\Compiler\MysqlCompiler::class,
+    ),
+),
+```
+- 未指定时默认使用 `MysqlDialect` / `MysqlCompiler`
+- 方言类需实现 `DialectInterface`, 编译器类需实现 `SqlCompilerInterface`, 否则抛 `ConfigException`
+- 想换方言(如未来的 PostgreSQL)只需在配置里换成对应类, 无需改核心代码
+- 注意: `type` 配置目前仅用于构建 PDO DSN, 不驱动方言/编译器选择(由上面两个类控制)
+
 ### 基本用法
 ```php
 use base\Database\Db;
