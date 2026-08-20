@@ -31,6 +31,17 @@ http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
 - 想换方言(如未来的 PostgreSQL)只需在配置里换成对应类, 无需改核心代码
 - 注意: `type` 配置目前仅用于构建 PDO DSN, 不驱动方言/编译器选择(由上面两个类控制)
 
+### 连接管理
+**读写统一走连接池**; 同名连接共享一个 Db 单例(`Db::fromConfig` 按「连接名+配置指纹」缓存), 池内会话借出/归还复用。
+
+- **有界**: 闲置会话超过上限(默认 20)直接丢弃, 控制物理连接数
+- **脏会话丢弃**: 查询失败, 或执行了修改会话状态的 SQL(`SET`/`USE`/`LOCK`/`CREATE TEMPORARY`)后, 归还时被丢弃不复用, 避免污染其他使用者
+- **事务**: `Db::transaction()` 使用独占会话, 可跨模型共享(见 [Orm](Orm) 事务一节); 独占会话释放时同样重置(回滚残留事务)
+
+⚠️ **PERSISTENT 与会话状态约定**: 配置启用了 `PDO::ATTR_PERSISTENT`, 物理连接由 PHP 持久缓存复用。普通参数化读写不改变会话状态, 池内复用是干净的; 但 **PDO 无法重置物理连接的会话状态**(`SET SESSION`、用户变量、临时表会残留), 因此:
+- 需要修改会话状态的 SQL(如 `SET SESSION sql_mode=...`)请使用**独立命名连接**(`Db::fromConfig('other')`)或手动连接, **不要走共享池**
+- 池会对这类 SQL 标记脏并尽力丢弃, 但 PERSISTENT 下物理连接可能被 PHP 缓存复用, 不能完全保证干净
+
 ### 基本用法
 ```php
 use base\Database\Db;

@@ -143,6 +143,20 @@ User::with('orders.user')->get();   // users → orders → 每单的 user, 共�
 $user->orders->first()->user;       // 已加载, 不再发额外查询
 ```
 
+### 多对多关联写入(中间表)
+belongsToMany 支持关联/取消关联/对账中间表:
+```php
+$user->roles()->attach(1);                     // 关联单个
+$user->roles()->attach([1, 2]);                // 关联多个
+$user->roles()->attach([1 => ['level'=>'owner']]); // 带中间表附加字段
+$user->roles()->detach();                      // 解除全部关联
+$user->roles()->detach([1, 2]);                // 解除指定关联
+$ids=$user->roles()->sync([1, 2, 3]);          // 对账: 插缺删多, 返回关联 id 列表
+$ids=$user->roles()->sync([1, 2], false);      // 只增不删
+```
+- 中间表附加字段(如 `role_user.level`)在 attach/sync 的 `[主键=>字段]` 映射中给出
+- 父模型未持久化时抛 `OrmException`
+
 ### 自动时间戳
 - `$timestamps` 默认开启; 插入时自动填 `created_at` + `updated_at`, 更新时刷新 `updated_at`
 - 字段名可配置: `$createdAtField` / `$updatedAtField`
