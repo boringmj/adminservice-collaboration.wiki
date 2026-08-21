@@ -50,6 +50,16 @@ User::where('status', 1)->orderBy('id')->get();
 ```
 查询条件与 [数据库示例](Demo-Sql) 中的 `Query` 一致: `where`/`whereIn`/`whereBetween`/`whereNull`/`whereGroup`/`join`/`order`/`group`/`limit`/`offset`/`field`/`distinct`/`lock` 等均可用。
 
+#### 从数据库重载
+```php
+$user = User::find(1);
+$user->name = '本地改名';       // 未保存的本地修改
+$user->refresh();               // 原地从库重载 → 覆盖为库里真实值(含脏检查快照)
+$user->fresh();                 // 返回新的当前库状态实例(不修改本实例)
+```
+- `refresh()`: 记录被删(含软删)时返回 `null`, 实例保持原状
+- `fresh()`: 与 `find()` 一致, 软删记录返回 `null`
+
 ### 分页
 ```php
 // 查询能力: 返回 Paginator(当前页集合 + 分页元信息)
