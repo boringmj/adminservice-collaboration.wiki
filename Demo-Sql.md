@@ -21,33 +21,39 @@ http://localhost:8000/demo/DatabaseDemo/facade // 门面专讲
 use AdminService\Db;   // 唯一需要 import 的类
 
 // 流式裸查询: 返回行数组(非模型)
-$rows=Db::table('users')->where('age',18,'>=')->orderBy('id')->limit(10)->get();
+$rows=Db::connection()->table('users')->where('age',18,'>=')->orderBy('id')->limit(10)->get();
 ```
-`Db::table('表名')` 返回一个流式查询构建器, 可继续链式 `where/orderBy/limit/...`, 终端方法返回行数据。
+`Db::connection()` 选择连接(默认 `default`); 指定命名连接用 `Db::connection('连接名')`:
+```php
+Db::connection('log')->table('users')->where('status',1)->get();
+Db::connection('log')->raw('SHOW TABLES');
+Db::connection('log')->transaction(function() { ... });
+```
+`Db::connection()` 返回的实例就是门面本身(`AdminService\Db`), 继承自 `DbFacade` 提供 `table()/raw()/transaction()`。
 
 ### 查询
 ```php
 // 查询全部
-$rows=Db::table('users')->get();                       // 行数组
-Db::table('users')->count();                           // 行数
+$rows=Db::connection()->table('users')->get();                       // 行数组
+Db::connection()->table('users')->count();                           // 行数
 
 // 指定字段(逗号分隔 / 数组 / 多次)
-Db::table('users')->field('id,name')->get();
-Db::table('users')->field(array('id','name'))->get();
+Db::connection()->table('users')->field('id,name')->get();
+Db::connection()->table('users')->field(array('id','name'))->get();
 
-// 字段别名与表限定(别名在入口定: Db::table('users','u'))
-Db::table('users','u')->field('u.id')->field(array('u.name'=>'nickname'))->get();
+// 字段别名与表限定(别名在入口定: Db::connection()->table('users','u'))
+Db::connection()->table('users','u')->field('u.id')->field(array('u.name'=>'nickname'))->get();
 
 // 去重 / 排序 / 限制 / 分组
-Db::table('users')->distinct()->field('status')->get();
-Db::table('users')->order('id','DESC')->get();
-Db::table('users')->limit(10)->get();
-Db::table('users')->limit(10,20)->get();               // LIMIT 10 OFFSET 20
-Db::table('users')->offset(20)->get();
-Db::table('users')->field('status')->group('status')->get();
+Db::connection()->table('users')->distinct()->field('status')->get();
+Db::connection()->table('users')->order('id','DESC')->get();
+Db::connection()->table('users')->limit(10)->get();
+Db::connection()->table('users')->limit(10,20)->get();               // LIMIT 10 OFFSET 20
+Db::connection()->table('users')->offset(20)->get();
+Db::connection()->table('users')->field('status')->group('status')->get();
 
 // 查看生成 SQL(同一构建器上调用, 不重复执行)
-$b=Db::table('users')->where('age',18,'>=');
+$b=Db::connection()->table('users')->where('age',18,'>=');
 $rows=$b->get();
 $sql=$b->getSql();
 ```
@@ -55,53 +61,53 @@ $sql=$b->getSql();
 ### 条件(where)
 ```php
 // 比较操作符: =, >, <, >=, <=, !=, <>, LIKE, NOT LIKE
-Db::table('users')->where('id',1)->get();
-Db::table('users')->where('age',18,'>=')->get();
-Db::table('users')->where('name','张%','LIKE')->get();
+Db::connection()->table('users')->where('id',1)->get();
+Db::connection()->table('users')->where('age',18,'>=')->get();
+Db::connection()->table('users')->where('name','张%','LIKE')->get();
 
 // IN / NOT IN / BETWEEN / IS NULL(传 null 值自动转 IS NULL)
-Db::table('users')->whereIn('status',array(1,2,3))->get();
-Db::table('users')->whereNotIn('status',array(4,5))->get();
-Db::table('users')->whereBetween('age',18,60)->get();
-Db::table('users')->whereBetween('age',18,60,true)->get();  // NOT BETWEEN
-Db::table('users')->whereNull('deleted_at')->get();
-Db::table('users')->whereNull('deleted_at',true)->get();    // IS NOT NULL
-Db::table('users')->where('deleted_at',null)->get();        // 自动 IS NULL
+Db::connection()->table('users')->whereIn('status',array(1,2,3))->get();
+Db::connection()->table('users')->whereNotIn('status',array(4,5))->get();
+Db::connection()->table('users')->whereBetween('age',18,60)->get();
+Db::connection()->table('users')->whereBetween('age',18,60,true)->get();  // NOT BETWEEN
+Db::connection()->table('users')->whereNull('deleted_at')->get();
+Db::connection()->table('users')->whereNull('deleted_at',true)->get();    // IS NOT NULL
+Db::connection()->table('users')->where('deleted_at',null)->get();        // 自动 IS NULL
 
 // 链式条件默认 AND; 嵌套分组用 whereGroup
-Db::table('users')
+Db::connection()->table('users')
     ->where('status',1)
     ->whereGroup('OR',function($q) {
         $q->where('age',30,'<')->where('name','张%','LIKE');
     })->get();   // WHERE status = ? AND (age < ? OR name LIKE ?)
 
 // 带表限定的条件
-Db::table('users','u')->where('u.id',1)->get();
+Db::connection()->table('users','u')->where('u.id',1)->get();
 ```
 
 ### 单条 / 聚合
 ```php
-Db::table('users')->where('id',1)->first();          // ?行(自动 LIMIT 1)
-Db::table('users')->where('status',1)->count();      // int
-Db::table('users')->where('id',1)->value('name');    // 单个标量
-Db::table('users')->limit(5)->pluck('name');         // 字段值列表
-$page=Db::table('users')->paginate(10,2);            // 分页
+Db::connection()->table('users')->where('id',1)->first();          // ?行(自动 LIMIT 1)
+Db::connection()->table('users')->where('status',1)->count();      // int
+Db::connection()->table('users')->where('id',1)->value('name');    // 单个标量
+Db::connection()->table('users')->limit(5)->pluck('name');         // 字段值列表
+$page=Db::connection()->table('users')->paginate(10,2);            // 分页
 // $page['items'] / ['total'] / ['per_page'] / ['current_page'] / ['last_page']
 ```
 
 ### 写入
 ```php
 // 插入(返回自增主键)
-$id=Db::table('users')->insert(array('name'=>'张三','age'=>20,'status'=>1));
+$id=Db::connection()->table('users')->insert(array('name'=>'张三','age'=>20,'status'=>1));
 
 // 更新 / 删除(必须带 where)
-Db::table('users')->where('id',$id)->update(array('age'=>21));
-Db::table('users')->where('status',0)->delete();
+Db::connection()->table('users')->where('id',$id)->update(array('age'=>21));
+Db::connection()->table('users')->where('status',0)->delete();
 ```
 
 ### 关联查询
 ```php
-Db::table('users','u')
+Db::connection()->table('users','u')
     ->join('left','orders o',array(array('u.id','=','o.user_id')))
     ->field('u.id')
     ->field('o.id','order_id')
@@ -110,16 +116,16 @@ Db::table('users','u')
 
 ### 行锁(需在事务内生效)
 ```php
-Db::table('users')->where('id',1)->lock()->get();          // FOR UPDATE
-Db::table('users')->where('id',1)->lock('shared')->get();  // LOCK IN SHARE MODE
+Db::connection()->table('users')->where('id',1)->lock()->get();          // FOR UPDATE
+Db::connection()->table('users')->where('id',1)->lock('shared')->get();  // LOCK IN SHARE MODE
 ```
 
 ### 事务
 ```php
 // 回调内所有门面写入在同一个连接上执行, 抛异常自动回滚
-Db::transaction(function() {
-    Db::table('users')->insert(array('name'=>'事务A','age'=>30,'status'=>1));
-    Db::table('users')->where('id',1)->update(array('status'=>2));
+Db::connection()->transaction(function() {
+    Db::connection()->table('users')->insert(array('name'=>'事务A','age'=>30,'status'=>1));
+    Db::connection()->table('users')->where('id',1)->update(array('status'=>2));
     // 任一步抛异常 → 全部回滚
 });
 // 嵌套事务用保存点模拟; 跨模型事务见 [Orm](Orm) 事务一节
@@ -128,7 +134,7 @@ Db::transaction(function() {
 ### 原生 SQL
 ```php
 // 构建器无法表达的语句(DDL / SHOW / SET 等), 返回 Result(进阶)
-$result=Db::raw('SHOW TABLES');
+$result=Db::connection()->raw('SHOW TABLES');
 $result->getResults()->toArray();
 $result->isSuccess();   // 是否成功
 $result->getError();    // 失败信息
@@ -138,7 +144,7 @@ $result->getError();    // 失败信息
 ```php
 // 门面流式方法失败时抛 base\Database\Exception\QueryException(而非静默返回空)
 try {
-    Db::table('not_exist_table')->get();
+    Db::connection()->table('not_exist_table')->get();
 } catch(\base\Database\Exception\QueryException $e) {
     echo $e->getMessage();   // SQLSTATE[42S02]: ... Table doesn't exist
 }
@@ -146,7 +152,7 @@ try {
 ```
 
 ### 门面 vs 底层(进阶)
-- **日常**: `AdminService\Db`(门面), `Db::table()->get()` 即可
+- **日常**: `AdminService\Db`(门面), `Db::connection()->table()->get()` 即可
 - **需要指定命名连接**: `base\Database\Db::fromConfig('log')` 并配合 `Query`(底层能力)
 - 底层能力(方言/编译器绑定、连接管理、手动事务、多命名连接)见下方进阶章节
 
@@ -172,7 +178,7 @@ try {
 
 - **有界**: 闲置会话超过上限(默认 20)直接丢弃, 控制物理连接数
 - **脏会话丢弃**: 查询失败, 或执行了修改会话状态的 SQL(`SET`/`USE`/`LOCK`/`CREATE TEMPORARY`)后, 归还时被丢弃不复用, 避免污染其他使用者
-- **事务**: `Db::transaction()` 使用独占会话, 可跨模型共享(见 [Orm](Orm) 事务一节); 独占会话释放时同样重置(回滚残留事务)
+- **事务**: `Db::connection()->transaction()` 使用独占会话, 可跨模型共享(见 [Orm](Orm) 事务一节); 独占会话释放时同样重置(回滚残留事务)
 
 ⚠️ **PERSISTENT 与会话状态约定**: 配置启用了 `PDO::ATTR_PERSISTENT`, 物理连接由 PHP 持久缓存复用。普通参数化读写不改变会话状态, 池内复用是干净的; 但 **PDO 无法重置物理连接的会话状态**(`SET SESSION`、用户变量、临时表会残留), 因此:
 - 需要修改会话状态的 SQL(如 `SET SESSION sql_mode=...`)请使用**独立命名连接**(`\base\Database\Db::fromConfig('other')`)或手动连接, **不要走共享池**

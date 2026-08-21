@@ -94,10 +94,10 @@ User::query()->where('status', 0)->update(['status'=>1]);
 ```
 
 ### 事务(跨模型)
-`AdminService\Db::transaction()` 就地绑定连接, 回调内的模型写入落在同一事务(任一步抛异常则一并回滚)。
+`AdminService\Db::connection()->transaction()` 就地绑定连接, 回调内的模型写入落在同一事务(任一步抛异常则一并回滚)。
 ```php
 use AdminService\Db;
-Db::transaction(function() {
+Db::connection()->transaction(function() {
     $user   = User::create(['name'=>'张三','age'=>20,'status'=>1]);
     $order  = $user->orders()->create(['order_no'=>'...', 'amount'=>100]);
     // 第二步抛异常 → 用户也回滚
