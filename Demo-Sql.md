@@ -1,11 +1,13 @@
 ### 时间
-2026/08/21(新 DBAL 版, 替代旧的 Model 用法)
+2026/08/22(全门面版, 用户入口 `AdminService\Db`, 不接触底层 DBAL)
+
 ### 数据库示例
-新数据库层基于 `Query` 流式构建器 + `Db` 门面, 旧的 `Model` 用法已移除(破坏性更新)。\
+数据库层通过**门面 `AdminService\Db`** 使用, 用户**只 import 这一个类**即可完成裸查询(不建模型)。底层 DBAL(`base\Database`)由框架内部承载, 日常开发不接触。\
 完整可运行的示例在 `AdminService/app/demo/controller/DatabaseDemo.php`, 访问:
 ```
-http://localhost:8000/demo/DatabaseDemo        // 完整示例(返回所有 SQL 与结果)
+http://localhost:8000/demo/DatabaseDemo        // 完整示例(查询/条件/聚合/写/事务/错误)
 http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
+http://localhost:8000/demo/DatabaseDemo/facade // 门面专讲
 ```
 测试数据脚本: `AdminService/app/demo/sql/database.sql`(建 `admin_service_users` / `admin_service_orders` 表并插入数据, 表前缀 `admin_service_`)。
 
@@ -14,7 +16,141 @@ http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
 2. 执行 `AdminService/app/demo/sql/database.sql` 创建示例表
 3. 启动服务: `php start`
 
-### 方言与编译器绑定
+### 基本用法
+```php
+use AdminService\Db;   // 唯一需要 import 的类
+
+// 流式裸查询: 返回行数组(非模型)
+$rows=Db::table('users')->where('age',18,'>=')->orderBy('id')->limit(10)->get();
+```
+`Db::table('表名')` 返回一个流式查询构建器, 可继续链式 `where/orderBy/limit/...`, 终端方法返回行数据。
+
+### 查询
+```php
+// 查询全部
+$rows=Db::table('users')->get();                       // 行数组
+Db::table('users')->count();                           // 行数
+
+// 指定字段(逗号分隔 / 数组 / 多次)
+Db::table('users')->field('id,name')->get();
+Db::table('users')->field(array('id','name'))->get();
+
+// 字段别名与表限定(别名在入口定: Db::table('users','u'))
+Db::table('users','u')->field('u.id')->field(array('u.name'=>'nickname'))->get();
+
+// 去重 / 排序 / 限制 / 分组
+Db::table('users')->distinct()->field('status')->get();
+Db::table('users')->order('id','DESC')->get();
+Db::table('users')->limit(10)->get();
+Db::table('users')->limit(10,20)->get();               // LIMIT 10 OFFSET 20
+Db::table('users')->offset(20)->get();
+Db::table('users')->field('status')->group('status')->get();
+
+// 查看生成 SQL(同一构建器上调用, 不重复执行)
+$b=Db::table('users')->where('age',18,'>=');
+$rows=$b->get();
+$sql=$b->getSql();
+```
+
+### 条件(where)
+```php
+// 比较操作符: =, >, <, >=, <=, !=, <>, LIKE, NOT LIKE
+Db::table('users')->where('id',1)->get();
+Db::table('users')->where('age',18,'>=')->get();
+Db::table('users')->where('name','张%','LIKE')->get();
+
+// IN / NOT IN / BETWEEN / IS NULL(传 null 值自动转 IS NULL)
+Db::table('users')->whereIn('status',array(1,2,3))->get();
+Db::table('users')->whereNotIn('status',array(4,5))->get();
+Db::table('users')->whereBetween('age',18,60)->get();
+Db::table('users')->whereBetween('age',18,60,true)->get();  // NOT BETWEEN
+Db::table('users')->whereNull('deleted_at')->get();
+Db::table('users')->whereNull('deleted_at',true)->get();    // IS NOT NULL
+Db::table('users')->where('deleted_at',null)->get();        // 自动 IS NULL
+
+// 链式条件默认 AND; 嵌套分组用 whereGroup
+Db::table('users')
+    ->where('status',1)
+    ->whereGroup('OR',function($q) {
+        $q->where('age',30,'<')->where('name','张%','LIKE');
+    })->get();   // WHERE status = ? AND (age < ? OR name LIKE ?)
+
+// 带表限定的条件
+Db::table('users','u')->where('u.id',1)->get();
+```
+
+### 单条 / 聚合
+```php
+Db::table('users')->where('id',1)->first();          // ?行(自动 LIMIT 1)
+Db::table('users')->where('status',1)->count();      // int
+Db::table('users')->where('id',1)->value('name');    // 单个标量
+Db::table('users')->limit(5)->pluck('name');         // 字段值列表
+$page=Db::table('users')->paginate(10,2);            // 分页
+// $page['items'] / ['total'] / ['per_page'] / ['current_page'] / ['last_page']
+```
+
+### 写入
+```php
+// 插入(返回自增主键)
+$id=Db::table('users')->insert(array('name'=>'张三','age'=>20,'status'=>1));
+
+// 更新 / 删除(必须带 where)
+Db::table('users')->where('id',$id)->update(array('age'=>21));
+Db::table('users')->where('status',0)->delete();
+```
+
+### 关联查询
+```php
+Db::table('users','u')
+    ->join('left','orders o',array(array('u.id','=','o.user_id')))
+    ->field('u.id')
+    ->field('o.id','order_id')
+    ->get();
+```
+
+### 行锁(需在事务内生效)
+```php
+Db::table('users')->where('id',1)->lock()->get();          // FOR UPDATE
+Db::table('users')->where('id',1)->lock('shared')->get();  // LOCK IN SHARE MODE
+```
+
+### 事务
+```php
+// 回调内所有门面写入在同一个连接上执行, 抛异常自动回滚
+Db::transaction(function() {
+    Db::table('users')->insert(array('name'=>'事务A','age'=>30,'status'=>1));
+    Db::table('users')->where('id',1)->update(array('status'=>2));
+    // 任一步抛异常 → 全部回滚
+});
+// 嵌套事务用保存点模拟; 跨模型事务见 [Orm](Orm) 事务一节
+```
+
+### 原生 SQL
+```php
+// 构建器无法表达的语句(DDL / SHOW / SET 等), 返回 Result(进阶)
+$result=Db::raw('SHOW TABLES');
+$result->getResults()->toArray();
+$result->isSuccess();   // 是否成功
+$result->getError();    // 失败信息
+```
+
+### 错误处理
+```php
+// 门面流式方法失败时抛 base\Database\Exception\QueryException(而非静默返回空)
+try {
+    Db::table('not_exist_table')->get();
+} catch(\base\Database\Exception\QueryException $e) {
+    echo $e->getMessage();   // SQLSTATE[42S02]: ... Table doesn't exist
+}
+// 连接配置缺失/连接失败分别抛 ConfigException / ConnectionException
+```
+
+### 门面 vs 底层(进阶)
+- **日常**: `AdminService\Db`(门面), `Db::table()->get()` 即可
+- **需要指定命名连接**: `base\Database\Db::fromConfig('log')` 并配合 `Query`(底层能力)
+- 底层能力(方言/编译器绑定、连接管理、手动事务、多命名连接)见下方进阶章节
+
+### 方言与编译器绑定(进阶)
 连接配置支持**手动绑定方言/编译器类**(可选, 未指定默认 MySQL):
 ```php
 'connections'=>array(
@@ -31,7 +167,7 @@ http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
 - 想换方言(如未来的 PostgreSQL)只需在配置里换成对应类, 无需改核心代码
 - 注意: `type` 配置目前仅用于构建 PDO DSN, 不驱动方言/编译器选择(由上面两个类控制)
 
-### 连接管理
+### 连接管理(进阶)
 **读写统一走连接池**; 同名连接共享一个 Db 单例(`Db::fromConfig` 按「连接名+配置指纹」缓存), 池内会话借出/归还复用。
 
 - **有界**: 闲置会话超过上限(默认 20)直接丢弃, 控制物理连接数
@@ -39,158 +175,11 @@ http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
 - **事务**: `Db::transaction()` 使用独占会话, 可跨模型共享(见 [Orm](Orm) 事务一节); 独占会话释放时同样重置(回滚残留事务)
 
 ⚠️ **PERSISTENT 与会话状态约定**: 配置启用了 `PDO::ATTR_PERSISTENT`, 物理连接由 PHP 持久缓存复用。普通参数化读写不改变会话状态, 池内复用是干净的; 但 **PDO 无法重置物理连接的会话状态**(`SET SESSION`、用户变量、临时表会残留), 因此:
-- 需要修改会话状态的 SQL(如 `SET SESSION sql_mode=...`)请使用**独立命名连接**(`Db::fromConfig('other')`)或手动连接, **不要走共享池**
+- 需要修改会话状态的 SQL(如 `SET SESSION sql_mode=...`)请使用**独立命名连接**(`\base\Database\Db::fromConfig('other')`)或手动连接, **不要走共享池**
 - 池会对这类 SQL 标记脏并尽力丢弃, 但 PERSISTENT 下物理连接可能被 PHP 缓存复用, 不能完全保证干净
 
-### 基本用法
-```php
-use base\Database\Db;
-use base\Database\Query\Query;
-
-$db=Db::fromConfig();           // 默认连接
-// $db=Db::fromConfig('log');   // 切换命名连接
-```
-
-### 查询
-```php
-// 查询全部字段
-$result=$db->query(Query::select()->from('users'));
-$rows=$result->getResults()->toArray();       // 行数组
-$result->getResults()->count();               // 行数
-$result->getResults()->isEmpty();             // 是否为空
-
-// 查询指定字段(逗号分隔字符串 / 数组 / 多次调用)
-$db->query(Query::select()->from('users')->field('id,name'));
-$db->query(Query::select()->from('users')->field(array('id','name')));
-
-// 字段别名与表限定
-$db->query(Query::select()->from('users','u')
-    ->field('u.id')
-    ->field(array('u.name'=>'nickname')));
-
-// 去重 / 排序 / 分页 / 分组
-$db->query(Query::select()->from('users')->distinct()->field('status'));
-$db->query(Query::select()->from('users')->order('id','DESC'));
-$db->query(Query::select()->from('users')->limit(10));
-$db->query(Query::select()->from('users')->limit(10,20));  // LIMIT 10 OFFSET 20
-$db->query(Query::select()->from('users')->offset(20));
-$db->query(Query::select()->from('users')->group('status'));
-```
-
-### 条件(where)
-```php
-// 比较操作符: =, >, <, >=, <=, !=, <>, LIKE, NOT LIKE
-Query::select()->from('users')->where('id',1);
-Query::select()->from('users')->where('age',18,'>=');
-Query::select()->from('users')->where('name','张%','LIKE');
-
-// IN / NOT IN / BETWEEN / IS NULL(传 null 值自动转为 IS NULL)
-Query::select()->from('users')->whereIn('status',array(1,2,3));
-Query::select()->from('users')->whereNotIn('status',array(4,5));
-Query::select()->from('users')->whereBetween('age',18,60);
-Query::select()->from('users')->whereBetween('age',18,60,true); // NOT BETWEEN
-Query::select()->from('users')->whereNull('deleted_at');
-Query::select()->from('users')->whereNull('deleted_at',true);   // IS NOT NULL
-Query::select()->from('users')->where('deleted_at',null);       // 自动 IS NULL
-
-// 链式条件默认 AND; 嵌套分组用 whereGroup
-Query::select()->from('users')
-    ->where('status',1)
-    ->whereGroup('OR',function($q) {
-        $q->where('age',30,'<')->where('name','张%','LIKE');
-    });   // WHERE status = ? AND (age < ? OR name LIKE ?)
-
-// 带表限定的条件
-Query::select()->from('users','u')->where('u.id',1);
-```
-
-### 单条查询
-```php
-// find 自动附加 LIMIT 1
-$db->query(Query::find()->from('users')->where('id',1));
-```
-
-### 写入
-```php
-// 插入单行 / 多行(一次 INSERT 多组 VALUES)
-$db->query(Query::insert(array('name'=>'张三','age'=>20,'status'=>1))->from('users'));
-$db->query(Query::insert(array(
-    array('name'=>'李四','age'=>21,'status'=>1),
-    array('name'=>'王五','age'=>22,'status'=>1),
-))->from('users'));
-// 插入后获取自增主键
-$result=$db->query(Query::insert(array('name'=>'张三','age'=>20,'status'=>1))->from('users'));
-$newId=$result->getLastInsertId();
-
-// 更新 / 删除(必须带 where 条件)
-$db->query(Query::update(array('name'=>'张三三','age'=>21))->from('users')->where('id',1));
-$db->query(Query::delete()->from('users')->where('status',0));
-// 按主键删除
-$db->query(Query::delete()->from('users')->whereIn('id',array(10,11)));
-```
-
-### 聚合统计
-```php
-$db->query(Query::count()->from('users'));                                  // COUNT(*)
-$db->query(Query::count()->from('users')->distinct()->field('status'));     // COUNT(DISTINCT status)
-$db->query(Query::count()->from('users')->group('status'));                 // 分组统计
-```
-
-### 关联查询
-```php
-// 字段对字段
-$db->query(Query::select()->from('users','u')
-    ->join('left','orders o',array(array('u.id','=','o.user_id')))
-    ->field('u.id')
-    ->field('o.id','order_id'));
-// 关联条件标量右值(绑定为参数)
-$db->query(Query::select()->from('users','u')
-    ->join('inner','orders o',array(array('u.status','=',1))));
-```
-
-### 行锁(需在事务内生效)
-```php
-Query::select()->from('users')->where('id',1)->lock();          // FOR UPDATE
-Query::select()->from('users')->where('id',1)->lock('shared');  // LOCK IN SHARE MODE
-```
-
-### 事务
-```php
-// 事务作用域: 回调内所有查询在同一个连接上执行, 抛异常自动回滚, 支持嵌套(保存点)
-$db->transaction(function($tx) {
-    $tx->query(Query::insert(array('name'=>'事务A','age'=>30,'status'=>1))->from('users'));
-    $tx->query(Query::update(array('status'=>2))->from('users')->where('id',1));
-    $tx->transaction(function($tx) {   // 嵌套事务
-        $tx->query(Query::insert(array('name'=>'内层','age'=>32,'status'=>1))->from('users'));
-    });
-});
-
-// 手动事务
-$db->beginTransaction();
-$db->query(Query::insert(array('name'=>'手动','age'=>33,'status'=>1))->from('users'));
-$db->commit();   // 或 $db->rollBack();
-```
-
-### 原生 SQL
-```php
-// 构建器无法表达的语句(DDL / SHOW / SET 等)
-$result=$db->raw('SHOW TABLES');
-$db->raw('SET SESSION ...');
-```
-
-### 错误处理
-```php
-// 执行失败时 Result 的 success 为 false, error 携带错误信息(不抛异常)
-$result=$db->query(Query::select()->from('not_exist_table'));
-if(!$result->isSuccess())
-    echo $result->getError();   // SQLSTATE[42S02]: ... Table doesn't exist
-// 连接配置缺失会抛 base\Database\Exception\ConfigException
-// 连接失败会抛 base\Database\Exception\ConnectionException
-```
-
 ### 与旧版(Model)的差异(破坏性更新)
-1. 移除 `base\Model`、`base\Database` 门面、`SqlDrive`、`sql\Mysql`
+1. 移除 `base\Model`、`base\Database` 门面、`SqlDrive`、`sql\Mysql`; 日常入口改为门面 `AdminService\Db`
 2. `whereEx` 改为 `whereGroup`; `order('id DESC')` 字符串形式改为 `order('id','DESC')`
 3. `update` 不再自动把 `id` 作为 where; 更新/删除必须显式 `where`
-4. `getLastSql` 移除, 改从 `Result::getSql()` 获取
-5. 表前缀由编译器按配置统一添加
+4. 表前缀由编译器按配置统一添加

@@ -94,15 +94,16 @@ User::query()->where('status', 0)->update(['status'=>1]);
 ```
 
 ### 事务(跨模型)
-`Db::transaction()` 就地绑定连接, 回调内的模型写入落在同一事务(任一步抛异常则一并回滚)。
+`AdminService\Db::transaction()` 就地绑定连接, 回调内的模型写入落在同一事务(任一步抛异常则一并回滚)。
 ```php
-Db::fromConfig()->transaction(function() {
+use AdminService\Db;
+Db::transaction(function() {
     $user   = User::create(['name'=>'张三','age'=>20,'status'=>1]);
     $order  = $user->orders()->create(['order_no'=>'...', 'amount'=>100]);
     // 第二步抛异常 → 用户也回滚
 });
 ```
-- 模型经 `Db::fromConfig(static::$connection)` 解析, **同名连接共享单例** → 模型写入与事务在同一连接
+- 模型经 `\base\Database\Db::fromConfig(static::$connection)`(内部)解析, **同名连接共享单例** → 模型写入与事务在同一连接
 - `$connection` 默认 `'default'`, 可在模型上覆盖为其他命名连接
 - 嵌套事务用保存点模拟; 手动 `beginTransaction()/commit()/rollback()` 亦可(需自行配对)
 - 可运行示例: `http://localhost:8000/demo/OrmDemo/transaction`
