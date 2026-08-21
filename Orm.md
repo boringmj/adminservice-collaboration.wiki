@@ -7,7 +7,7 @@ ORM 层(`base\Orm\`: `Model` + `ModelQueryBuilder` + `ModelCollection` + `Pagina
 http://localhost:8000/demo/OrmDemo            // 完整 ORM 示例
 http://localhost:8000/demo/OrmDemo/relation   // 关系示例(hasMany/belongsTo/belongsToMany/预加载/关系写入/嵌套预加载)
 ```
-底层数据库能力见 [数据库示例](Demo-Sql)。所有 ORM 能力(查询/分页/关系/时间戳/软删除)都是**跨数据库**的——构建的是 DBAL 语义查询对象, SQL 由方言/编译器生成。
+底层数据库能力见 [数据库示例](Demo-Sql)。ORM 能力(查询/分页/关系/时间戳/软删除)构建在 DBAL 语义查询对象之上, SQL 由方言/编译器生成——**方言/编译器驱动**(当前实现 MySQL, 换方言/编译器即可运行于其他数据库)。
 
 ### 定义模型
 ```php
@@ -187,4 +187,4 @@ Post::query()->where(...)->forceDelete(); // 批量物理删
 5. **时间戳/软删除依赖表结构**: 需表含 `created_at`/`updated_at`/`deleted_at` 列(缺列会报错, 可用 `$timestamps=false` 或 `$softDelete=false` 关闭)。
 6. **更新/删除必须带条件**: 批量 `update()`/`delete()` 若无 where 会抛异常。
 7. **`where('col', null)` 自动转为 `IS NULL`**。
-8. **ORM 整体在 `base\Orm\`**: 只依赖 `base\Database\`, 不依赖 core; 跨数据库(换方言/编译器即可在其它数据库运行)。
+8. **ORM 整体在 `base\Orm\`**: 只依赖 `base\Database\`, 不依赖 core; SQL 由方言/编译器生成, 当前实现 MySQL(换方言/编译器可扩展其他数据库)。
