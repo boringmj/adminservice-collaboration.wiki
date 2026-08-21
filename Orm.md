@@ -1,5 +1,5 @@
 ### 时间
-2026/08/21
+2026/08/22
 ### ORM 简介
 ORM 层(`base\Orm\`: `Model` + `ModelQueryBuilder` + `ModelCollection` + `Paginator` + `Relation`/`HasMany`/`HasOne`/`BelongsTo`/`BelongsToMany`)构建在 DBAL 之上, 采用现代风格: **实体(Model)与查询构建器分离**, 静态入口。\
 可运行示例: `AdminService/app/demo/controller/OrmDemo.php`, 访问:
@@ -85,13 +85,44 @@ $user->getKey();        // 自增主键
 $user->name='李四';
 $user->save();
 
+// 更新(Eloquent 风格, 等价 fill()+save(), 受 fillable 白名单约束)
+$user->update(['name'=>'李四','age'=>21]);
+
 // 删除(软删模型标记 deleted_at, 否则物理删除)
 $user->delete();
 
-// 批量操作(需带条件)
+// 批量操作(需带条件, 无 where 会抛异常)
 User::query()->where('status', 0)->delete();
-User::query()->where('status', 0)->update(['status'=>1]);
+User::query()->where('status', 0)->update(['status'=>1]);   // 批量 update 也自动刷新 updated_at
 ```
+
+### 集合操作(ModelCollection)
+`get()` 返回 `ModelCollection`, 除访问方法(`first()/last()/get()/count()/pluck()/toArray()` 等)外, 还支持遍历/变换与批量写。
+
+```php
+$users = User::query()->where('status', 1)->get();
+
+// 遍历(回调签名: function($model, $key), 返回自身可链式)
+$users->each(function($user, $key) { /* 副作用: 日志/缓存/逐条处理 */ });
+
+// 变换 / 过滤(生成新集合, 原集合不变; 回调签名: function($model, $key))
+$names  = $users->map(function($user, $key) { return $user->name; });   // 键与原集合一致
+$adults = $users->filter(function($user, $key) { return $user->age >= 18; });
+
+// 批量更新(单条 SQL: UPDATE ... WHERE id IN (...), 自动刷新 updated_at)
+$users->update(['status'=>2]);
+
+// 批量删除(软删模型标记 deleted_at, 否则物理删除)
+$users->delete();
+
+// 批量物理删除(无视软删, 含已软删行; 常用于清除 onlyTrashed() 集合)
+$users->forceDelete();
+```
+
+- `update()/delete()/forceDelete()` 按主键 `whereIn` 发**单条 SQL**, 空集合为 no-op 不发查询; 缺失主键的实例被跳过。
+- 软删模型: `update()/delete()` 会自动附加 `deleted_at IS NULL`, 集合中**已软删的行会被跳过**(不报错); 需要操作已软删行请用 `forceDelete()` 或先 `restore()`。
+- `map()/filter()` 保留原键, 键可能不连续; `first()/last()` 按值取不受影响, `get(int $index)` 仍按位置取。
+- 需逐行处理(逐条保存/校验)用 `each()` + 实例 `save()`/`update()`。
 
 ### 事务(跨模型)
 `AdminService\Db::connection()->transaction()` 就地绑定连接, 回调内的模型写入落在同一事务(任一步抛异常则一并回滚)。
