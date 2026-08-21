@@ -5,9 +5,8 @@
 数据库层通过**门面 `AdminService\Db`** 使用, 用户**只 import 这一个类**即可完成裸查询(不建模型)。底层 DBAL(`base\Database`)由框架内部承载, 日常开发不接触。\
 完整可运行的示例在 `AdminService/app/demo/controller/DatabaseDemo.php`, 访问:
 ```
-http://localhost:8000/demo/DatabaseDemo        // 完整示例(查询/条件/聚合/写/事务/错误)
 http://localhost:8000/demo/DatabaseDemo/demo   // 简洁示例
-http://localhost:8000/demo/DatabaseDemo/facade // 门面专讲
+http://localhost:8000/demo/DatabaseDemo/facade // 门面专讲(流式查询)
 ```
 测试数据脚本: `AdminService/app/demo/sql/database.sql`(建 `admin_service_users` / `admin_service_orders` 表并插入数据, 表前缀 `admin_service_`)。
 
