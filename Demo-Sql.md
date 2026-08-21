@@ -64,6 +64,15 @@ Db::connection()->table('users')->where('id',1)->get();
 Db::connection()->table('users')->where('age',18,'>=')->get();
 Db::connection()->table('users')->where('name','张%','LIKE')->get();
 
+// 操作符/排序常量(通用 ANSI SQL, 亦可直接传字面量, 内部统一转大写):
+//   \base\Database\Type\Operator::EQ/NEQ/NEQ_ANSI/GT/GTE/LT/LTE/LIKE/NOT_LIKE/...
+//   \base\Database\Type\OrderDirection::ASC/DESC
+use \base\Database\Type\Operator;
+use \base\Database\Type\OrderDirection;
+Db::connection()->table('users')->where('age',18,Operator::GTE)->get();
+Db::connection()->table('users')->order('id',OrderDirection::DESC)->get();
+Db::connection()->table('users')->where('name','张%','like')->get();  // 小写字面量同样有效
+
 // IN / NOT IN / BETWEEN / IS NULL(传 null 值自动转 IS NULL)
 Db::connection()->table('users')->whereIn('status',array(1,2,3))->get();
 Db::connection()->table('users')->whereNotIn('status',array(4,5))->get();
