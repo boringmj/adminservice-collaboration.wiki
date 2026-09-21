@@ -16,7 +16,18 @@ $response=App::get(\base\Response::class);
 $response->header('X-Token','abc');           // 设置
 $response->header('X-Token');                 // 读取, 未设置返回空串
 $response->headers(array('A'=>'1','B'=>'2')); // 批量设置
+$response->header('X-Token',null);            // 移除
 ```
+### 同名多值
+部分响应头允许同名多值(如 `Vary` / `Cache-Control`), 支持追加与数组两种写法:
+```php
+$response->header('Vary','Accept');            // 设置(覆盖)
+$response->addHeader('Vary','Accept-Encoding');// 追加
+$response->headers(array('Cache-Control'=>array('no-store','no-cache'))); // 数组即多值
+
+$response->header('Vary');                     // 读取: 'Accept, Accept-Encoding'(以 ', ' 连接)
+```
+发送时每个值单独输出一行; 注意 `Set-Cookie` 不走 Header(见 [设置Cookie](设置Cookie))
 ### 按返回类型预置 Header
 渲染时会合并该返回类型登记的 Header, 配置在 `AdminService/config/response.php` 的 `response.default.type.<类型>.headers`:
 ```php
@@ -35,4 +46,4 @@ $this->type('application/json');
 \
 \
 \
-[<设置Cookie](设置Cookie) | [控制器>](控制器)
+[<设置Cookie](设置Cookie) | [会话>](Session)
