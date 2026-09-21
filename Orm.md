@@ -4,8 +4,8 @@
 ORM 层(`base\Orm\`: `Model` + `ModelQueryBuilder` + `ModelCollection` + `Paginator` + `Relation`/`HasMany`/`HasOne`/`BelongsTo`/`BelongsToMany`)构建在 DBAL 之上, 采用现代风格: **实体(Model)与查询构建器分离**, 静态入口。\
 可运行示例: `AdminService/app/demo/controller/OrmDemo.php`, 访问:
 ```
-http://localhost:8000/demo/OrmDemo            // 完整 ORM 示例
-http://localhost:8000/demo/OrmDemo/relation   // 关系示例(hasMany/belongsTo/belongsToMany/预加载/关系写入/嵌套预加载)
+http://localhost:8000/demo/ormDemo            // 完整 ORM 示例
+http://localhost:8000/demo/ormDemo/relation   // 关系示例(hasMany/belongsTo/belongsToMany/预加载/关系写入/嵌套预加载)
 ```
 底层数据库能力见 [数据库示例](Demo-Sql)。ORM 能力(查询/分页/关系/时间戳/软删除)构建在 DBAL 语义查询对象之上, SQL 由方言/编译器生成——**方言/编译器驱动**(当前实现 MySQL, 换方言/编译器即可运行于其他数据库)。
 
@@ -137,7 +137,7 @@ Db::connection()->transaction(function() {
 - 模型经 `\base\Database\Db::fromConfig(static::$connection)`(内部)解析, **同名连接共享单例** → 模型写入与事务在同一连接
 - `$connection` 默认 `'default'`, 可在模型上覆盖为其他命名连接
 - 嵌套事务用保存点模拟; 手动 `beginTransaction()/commit()/rollback()` 亦可(需自行配对)
-- 可运行示例: `http://localhost:8000/demo/OrmDemo/transaction`
+- 可运行示例: `http://localhost:8000/demo/ormDemo/transaction`
 
 ### 关系(hasMany / hasOne / belongsTo / belongsToMany)
 在模型中声明关系方法, 关系对象继承查询构建器(自带外键约束), 可继续链式查询。
