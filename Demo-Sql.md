@@ -147,6 +147,7 @@ $result->getResults()->toArray();
 $result->isSuccess();   // 是否成功
 $result->getError();    // 失败信息
 ```
+- 参数按类型绑定: `null` → `PARAM_NULL`, `bool` → `PARAM_BOOL`; 其余交给 PDO 默认处理
 
 ### 错误处理
 ```php
