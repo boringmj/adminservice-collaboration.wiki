@@ -169,6 +169,7 @@ User::with('roles')->get();          // 多对多预加载 = 父集合 + 中间�
 - 多对多默认中间表 = 双方表名按字母序拼接(`User`↔`Role` → `role_user`), 默认中间表键 = 双方 snake + `_id`; 可显式传 `$this->belongsToMany(Role::class, 'user_role', 'user_id', 'role_id', 'id', 'id')`
 - 关联模型若启用软删除, 关系查询/预加载自动带上 `deleted_at IS NULL`
 - **关系查询走相关模型自身的连接**(支持跨库关系查询): 模型 `$connection` 按类生效, `User` 配 `default`、`Order` 配 `order_db` 时, `$user->orders` 查询落在 `order_db` 上。跨库**事务**仍不支持(需同库)
+- 未持久化父模型上 `isset($user->orders)` / `empty($user->orders)` 返回 `false`, 不触发查询; 显式调用 `$user->orders()` 仍会因缺少父主键抛 `OrmException`
 
 ### 关系写入
 通过关系方法创建关联记录, 自动补外键。
