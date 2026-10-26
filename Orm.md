@@ -222,6 +222,8 @@ Post::query()->where(...)->delete();      // 批量软删
 Post::query()->where(...)->forceDelete(); // 批量物理删
 ```
 
+- 实例 `delete()` / `restore()` 只在状态匹配时更新(未删→删、已删→恢复); 0 行受影响时返回 `false` 并保持内存状态, 并发下不会覆盖另一进程已改变的状态。
+
 ### 规则与注意事项
 1. **表名不加自动复数化**: 类名直转下划线小写(`User`→`user`, `SystemInfo`→`system_info`)。表名不一致(如复数 `users`)必须显式 `$table='users'`。
 2. **表前缀由 DBAL 编译期统一添加**: `$table='users'` + 前缀 `admin_service_` → 实际表 `admin_service_users`。模型里写**不带前缀**的表名。
