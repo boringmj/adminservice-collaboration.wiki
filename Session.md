@@ -24,7 +24,7 @@ return array(
 );
 ```
 - 默认 `ArraySession` + `start=false`: 零配置下**不会**产生会话Cookie, 适合无状态 API
-- 使用原生会话请把 `class` 改为 `NativeSession` 并把 `start` 打开, 否则会下发会话Cookie
+- 使用原生会话请把 `class` 改为 `NativeSession` 并把 `start` 打开, 否则不会下发会话Cookie
 - `NativeSession` 未开启就读写会**抛出异常**(而非静默丢失); 需要"有会话接口但不持久化"时请用 `ArraySession`
 - `NativeSession::setId()` 只能在会话激活前调用; 激活后修改会抛异常, 避免对象属性与原生 `session_id()` 分叉
 
