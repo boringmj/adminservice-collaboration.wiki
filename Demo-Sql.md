@@ -13,7 +13,7 @@ http://localhost:8000/demo/databaseDemo/facade // 门面专讲(流式查询)
 ### 使用前提
 1. 在 `.env` 或 `AdminService/config/database.php` 中配置数据库连接(`database.connections.default`)
 2. 执行 `AdminService/app/demo/sql/database.sql` 创建示例表
-3. 启动服务: `php start`
+3. 启动服务: `php console server start`(或 `php console start` / `php bin/server start`)
 
 ### 基本用法
 ```php
