@@ -53,15 +53,17 @@ Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire
 
 ## 底层实现
 
-最终由 `AdminService\Cookie`(继承 `base\Cookie`)调用 PHP 原生 `setcookie()`:
+最终由请求级 `AdminService\Cookie` 实例(继承 `base\Cookie`)调用 PHP 原生 `setcookie()`:
 
-- `Cookie::setByArray(array $data): void`
-- `Cookie::set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null): void`
+- `setByArray(array $data): void`
+- `set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null): void`
+
+Cookie 实例由 `Response` 注入并在发送阶段调用；不再提供静态 `Cookie::set()` / `Cookie::setByArray()`。需要直接使用实例时：
 
 ```php
-use AdminService\Cookie;
-Cookie::set('name','value');
-Cookie::setByArray(array('name'=>'value'));
+$cookie=App::get(\base\Cookie::class);
+$cookie->set('name','value');
+$cookie->setByArray(array('name'=>'value'));
 ```
 
 一般无需直接使用; 也可以直接用原生 `setcookie()`
