@@ -12,7 +12,7 @@ http://localhost:8000/demo/ormDemo            // 完整 ORM 示例
 http://localhost:8000/demo/ormDemo/relation   // 关系示例(hasMany/belongsTo/belongsToMany/预加载/关系写入/嵌套预加载)
 ```
 
-底层数据库能力见 [数据库示例](Demo-Sql)。ORM 能力(查询/分页/关系/时间戳/软删除)构建在 DBAL 语义查询对象之上, SQL 由方言/编译器生成——**方言/编译器驱动**(当前实现 MySQL, 换方言/编译器即可运行于其他数据库)。
+底层数据库能力见 [数据库](数据库)。ORM 能力(查询/分页/关系/时间戳/软删除)构建在 DBAL 语义查询对象之上, SQL 由方言/编译器生成——**方言/编译器驱动**(当前实现 MySQL, 换方言/编译器即可运行于其他数据库)。
 
 ## 定义模型
 
@@ -56,7 +56,7 @@ $names = User::query()->limit(5)->pluck('name');            // 字段值列表
 User::where('status', 1)->orderBy('id')->get();
 ```
 
-查询条件与 [数据库示例](Demo-Sql) 中的 `Query` 一致: `where`/`whereIn`/`whereBetween`/`whereNull`/`whereGroup`/`join`/`order`/`group`/`limit`/`offset`/`field`/`distinct`/`lock` 等均可用。
+查询条件与 [数据库](数据库) 中的 `Query` 一致: `where`/`whereIn`/`whereBetween`/`whereNull`/`whereGroup`/`join`/`order`/`group`/`limit`/`offset`/`field`/`distinct`/`lock` 等均可用。
 
 ### 从数据库重载
 
