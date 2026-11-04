@@ -33,6 +33,7 @@ return array(
 - 使用原生会话请把 `class` 改为 `NativeSession` 并把 `start` 打开, 否则不会下发会话Cookie
 - `NativeSession` 未开启就读写会**抛出异常**(而非静默丢失); 需要"有会话接口但不持久化"时请用 `ArraySession`
 - `NativeSession::setId()` 只能在会话激活前调用; 激活后修改会抛异常, 避免对象属性与原生 `session_id()` 分叉
+- 请求结束时 `Application::endRequest()` 会调用 `close()`: `NativeSession` 执行 `session_write_close()` 释放写锁; `ArraySession` 和自定义驱动的默认 `close()` 为无操作, 需要释放资源时可覆盖
 
 ## 按路由开启
 
