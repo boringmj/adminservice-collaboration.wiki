@@ -1,5 +1,7 @@
-### 读取请求 Cookie
+# 读取请求 Cookie
+
 请求侧统一经请求对象读取:
+
 ```php
 $this->request->cookie('name');   // 单个
 $this->request->cookie();         // 全部
@@ -7,11 +9,14 @@ $this->request->cookie('name','默认值');
 // 与其他输入区合并取值(属性优先, 其次按 param.order, 默认 CGP)
 $this->param('name');
 ```
+
 如需在本次请求内改写 Cookie 容器(主要供中间件使用, 不落盘): `$this->request->setCookie(string|array $params,string $value='')`\
 请求侧的 Cookie 也会被 [请求参数](请求参数) 的合并取值检索到
 
-### 下发 Cookie(响应侧)
+## 下发 Cookie(响应侧)
+
 控制器继承了 `base\Controller` 时可直接使用便捷方法:
+
 ```php
 // 单个: 名称, 值, 过期时间, 路径, 域名, 是否仅https, 是否仅http
 $this->cookie('name','value');
@@ -32,7 +37,9 @@ $this->cookie(array(
     )
 ));
 ```
+
 直接经响应对象操作(读写合一, 不传值即读取):
+
 ```php
 $response=App::get(\base\Response::class);
 
@@ -40,18 +47,23 @@ $response->cookie('name','value',3600);   // 下发
 $response->cookie('name');                // 读取待下发值
 $response->cookies(array(...));           // 批量下发(写法同上)
 ```
+
 Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire` / `path` / `domain` / `secure` / `httponly`)\
 下发发生在响应发送阶段(`sendHeaders()`), 因此本次请求内读请求 Cookie 取不到刚下发的值 —— 与浏览器行为一致
 
-### 底层实现
+## 底层实现
+
 最终由 `AdminService\Cookie`(继承 `base\Cookie`)调用 PHP 原生 `setcookie()`:
+
 - `Cookie::setByArray(array $data): void`
 - `Cookie::set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null): void`
+
 ```php
 use AdminService\Cookie;
 Cookie::set('name','value');
 Cookie::setByArray(array('name'=>'value'));
 ```
+
 一般无需直接使用; 也可以直接用原生 `setcookie()`
 \
 \
