@@ -57,6 +57,7 @@ Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire
 
 - `setByArray(array $data): void`
 - `set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null): void`
+- `buildByArray(array $data): array`：只按配置构建待下发的 Cookie 描述，不调用 `setcookie()`；`Response::export()` 与非 SAPI 入口使用
 
 Cookie 实例由 `Response` 注入并在发送阶段调用；不再提供静态 `Cookie::set()` / `Cookie::setByArray()`。需要直接使用实例时：
 
