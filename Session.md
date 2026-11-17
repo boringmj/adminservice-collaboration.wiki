@@ -33,6 +33,8 @@ return array(
 - 使用原生会话请把 `class` 改为 `NativeSession` 并把 `start` 打开, 否则不会下发会话Cookie
 - `NativeSession` 未开启就读写会**抛出异常**(而非静默丢失); 需要"有会话接口但不持久化"时请用 `ArraySession`
 - `NativeSession::setId()` 只能在会话激活前调用; 激活后修改会抛异常, 避免对象属性与原生 `session_id()` 分叉
+- `NativeSession::init()` 在启动会话前设置 `session.use_strict_mode=1`、`session.use_only_cookies=1`、`session.cookie_httponly=1`、`session.cookie_samesite=Lax`; HTTPS 下的 `session.cookie_secure` 仍由部署的 php.ini 决定。显式调用过 `setId()` 时不启用严格模式, 由调用方负责该 ID 的可信性
+- 登录等需要轮换会话 ID 的场景调用 `regenerate(bool $delete_old_session=false): bool`; 会话未开启或响应头已发送时抛异常。`ArraySession` 与自定义驱动的默认实现返回 `false`
 - 请求结束时 `Application::endRequest()` 会调用 `close()`: `NativeSession` 执行 `session_write_close()` 释放写锁; `ArraySession` 和自定义驱动的默认 `close()` 为无操作, 需要释放资源时可覆盖
 
 ## 按路由开启

@@ -18,7 +18,7 @@ $this->param('name');
 控制器继承了 `base\Controller` 时可直接使用便捷方法:
 
 ```php
-// 单个: 名称, 值, 过期时间, 路径, 域名, 是否仅https, 是否仅http
+// 单个: 名称, 值, 过期时间, 路径, 域名, 是否仅https, 是否仅http, SameSite
 $this->cookie('name','value');
 $this->cookie('name','value',3600,'/');
 
@@ -28,12 +28,13 @@ $this->cookie(array(
     'name1'=>'value1'
 ));
 
-// 批量: 值为数组时可写 value / expire / path / domain / secure / httponly
+// 批量: 值为数组时可写 value / expire / path / domain / secure / httponly / samesite
 $this->cookie(array(
     'name'=>array(
         'value'=>'test',
         'expire'=>60,
-        'httponly'=>true
+        'httponly'=>true,
+        'samesite'=>'Lax'
     )
 ));
 ```
@@ -48,7 +49,8 @@ $response->cookie('name');                // 读取待下发值
 $response->cookies(array(...));           // 批量下发(写法同上)
 ```
 
-Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire` / `path` / `domain` / `secure` / `httponly`)\
+Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire` / `path` / `domain` / `secure` / `httponly` / `samesite`)\
+默认 `httponly=true`、`samesite='Lax'`、`secure=false`; 生产环境应把 `secure` 设为 `true`(仅 HTTPS 下发)。`samesite` 只接受 `Lax` / `Strict` / `None`, 空串表示不设置; `None` 必须配合 `secure=true`, 否则抛异常\
 下发发生在响应发送阶段(`sendHeaders()`), 因此本次请求内读请求 Cookie 取不到刚下发的值 —— 与浏览器行为一致
 
 ## 底层实现
@@ -56,7 +58,7 @@ Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire
 最终由请求级 `AdminService\Cookie` 实例(继承 `base\Cookie`)调用 PHP 原生 `setcookie()`:
 
 - `setByArray(array $data): void`
-- `set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null): void`
+- `set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null,?string $samesite=null): void`
 - `buildByArray(array $data): array`：只按配置构建待下发的 Cookie 描述，不调用 `setcookie()`；`Response::export()` 与非 SAPI 入口使用
 
 Cookie 实例由 `Response` 注入并在发送阶段调用；不再提供静态 `Cookie::set()` / `Cookie::setByArray()`。需要直接使用实例时：
