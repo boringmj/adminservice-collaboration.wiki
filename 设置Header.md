@@ -37,7 +37,7 @@ $response->headers(array('Cache-Control'=>array('no-store','no-cache'))); // 数
 $response->header('Vary');                     // 读取: 'Accept, Accept-Encoding'(以 ', ' 连接)
 ```
 
-发送时每个值单独输出一行; 注意 `Set-Cookie` 不走 Header(见 [设置Cookie](设置Cookie))
+发送时每个值单独输出一行; 注意 `Set-Cookie` 不走 Header(见 [设置Cookie](设置Cookie))。Header 名称不能为空或包含冒号、CR/LF, 值不能包含 CR/LF; 违反时抛异常(100404), 防止响应头注入。
 
 ## 按返回类型预置 Header
 
