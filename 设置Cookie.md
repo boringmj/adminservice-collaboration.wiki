@@ -15,27 +15,27 @@ $this->param('name');
 
 ## 下发 Cookie(响应侧)
 
-控制器继承了 `base\Controller` 时可直接使用便捷方法:
+属性使用 `base\CookieOptions` 值对象, 字符串值表示只设置值:
 
 ```php
-// 单个: 名称, 值, 过期时间, 路径, 域名, 是否仅https, 是否仅http, SameSite
-$this->cookie('name','value');
-$this->cookie('name','value',3600,'/');
+use base\CookieOptions;
 
-// 批量: 值为标量即只设值
-$this->cookie(array(
-    'name'=>'value',
-    'name1'=>'value1'
+// 只设值
+$this->cookie('name','value');
+
+// 带属性; expires 是绝对 Unix 时间戳, 0 表示会话 Cookie
+$this->cookie('name',new CookieOptions(
+    'value',
+    expires: time()+3600,
+    path: '/',
+    secure: true
 ));
 
-// 批量: 值为数组时可写 value / expire / path / domain / secure / httponly / samesite
+// 批量: 标量、CookieOptions 或选项数组
 $this->cookie(array(
-    'name'=>array(
-        'value'=>'test',
-        'expire'=>60,
-        'httponly'=>true,
-        'samesite'=>'Lax'
-    )
+    'name'=>'value',
+    'token'=>new CookieOptions('abc',samesite:'Strict'),
+    'legacy'=>array('value'=>'test','expire'=>60,'httponly'=>true)
 ));
 ```
 
@@ -44,29 +44,40 @@ $this->cookie(array(
 ```php
 $response=App::get(\base\Response::class);
 
-$response->cookie('name','value',3600);   // 下发
-$response->cookie('name');                // 读取待下发值
-$response->cookies(array(...));           // 批量下发(写法同上)
+$response->cookie('name',new CookieOptions('value',expires:time()+3600)); // 下发
+$response->cookie('name');                                              // 读取待下发值
+$response->cookies(array(...));                                         // 批量下发
+```
+
+删除 Cookie:
+
+```php
+$response=App::get(\base\Response::class);
+$response->cookie('name',new CookieOptions('',1)); // 过期时间设为过去
 ```
 
 Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire` / `path` / `domain` / `secure` / `httponly` / `samesite`)\
 默认 `httponly=true`、`samesite='Lax'`、`secure=false`; 生产环境应把 `secure` 设为 `true`(仅 HTTPS 下发)。`samesite` 只接受 `Lax` / `Strict` / `None`, 空串表示不设置; `None` 必须配合 `secure=true`, 否则抛异常\
+`CookieOptions` 中为 `null` 的属性使用配置默认值; `expires` 为 `null` 时使用 `cookie.expire` 相对秒数\
 下发发生在响应发送阶段(`sendHeaders()`), 因此本次请求内读请求 Cookie 取不到刚下发的值 —— 与浏览器行为一致
 
 ## 底层实现
 
 最终由请求级 `AdminService\Cookie` 实例(继承 `base\Cookie`)调用 PHP 原生 `setcookie()`:
 
-- `setByArray(array $data): void`
-- `set(string $name,mixed $value,?int $expire=null,?string $path=null,?string $domain=null,?bool $secure=null,?bool $httponly=null,?string $samesite=null): void`
-- `buildByArray(array $data): array`：只按配置构建待下发的 Cookie 描述，不调用 `setcookie()`；`Response::export()` 与非 SAPI 入口使用
+- `set(string $name,CookieOptions|string $value): void`
+- `delete(string $name,?CookieOptions $options=null): void`
+- `setAll(array $cookies): void`
+- `build(string $name,CookieOptions|string $value): array`：只按配置构建待下发的 Cookie 描述，不调用 `setcookie()`；`Response::export()` 与非 SAPI 入口使用
+- `buildAll(array $cookies): array`
 
-Cookie 实例由 `Response` 注入并在发送阶段调用；不再提供静态 `Cookie::set()` / `Cookie::setByArray()`。需要直接使用实例时：
+Cookie 实例由 `Response` 注入并在发送阶段调用；不再提供静态 `Cookie::set()`。需要直接使用实例时：
 
 ```php
 $cookie=App::get(\base\Cookie::class);
 $cookie->set('name','value');
-$cookie->setByArray(array('name'=>'value'));
+$cookie->setAll(array('name'=>'value'));
+$cookie->delete('name');
 ```
 
 一般无需直接使用; 也可以直接用原生 `setcookie()`
