@@ -58,6 +58,8 @@ User::where('status', 1)->orderBy('id')->get();
 
 查询条件与 [数据库](数据库) 中的 `Query` 一致: `where`/`whereIn`/`whereBetween`/`whereNull`/`whereGroup`/`join`/`order`/`group`/`limit`/`offset`/`field`/`distinct`/`lock` 等均可用。
 
+- 查询执行失败(如连接中断)抛 `QueryException`, 不会静默返回空集合; 关系预加载与 `refresh()` 同样如此
+
 ### 从数据库重载
 
 ```php
@@ -188,6 +190,7 @@ User::with('roles')->get();          // 多对多预加载 = 父集合 + 中间�
 - 默认外键 = 父模型类名 snake + `_id`(`User` → `user_id`), 默认主键 = 模型主键; 可显式传 `$this->hasMany(Order::class, 'author_id', 'id')`
 - 多对多默认中间表 = 双方表名按字母序拼接(`User`↔`Role` → `role_user`), 默认中间表键 = 双方 snake + `_id`; 可显式传 `$this->belongsToMany(Role::class, 'user_role', 'user_id', 'role_id', 'id', 'id')`
 - 关联模型若启用软删除, 关系查询/预加载自动带上 `deleted_at IS NULL`
+- `with()` 只接受声明了关系返回类型的方法名; 传入其他方法名(如 `delete`)在加载时抛 `OrmException`
 - **关系查询走相关模型自身的连接**(支持跨库关系查询): 模型 `$connection` 按类生效, `User` 配 `default`、`Order` 配 `order_db` 时, `$user->orders` 查询落在 `order_db` 上。跨库**事务**仍不支持(需同库)
 - 未持久化父模型上 `isset($user->orders)` / `empty($user->orders)` 返回 `false`, 不触发查询; 显式调用 `$user->orders()` 仍会因缺少父主键抛 `OrmException`
 
