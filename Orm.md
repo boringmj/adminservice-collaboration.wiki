@@ -1,6 +1,6 @@
 # ORM 使用指南
 
-> 更新时间：2026/08/22。
+> 更新时间：2026/11/19。
 
 ## ORM 简介
 
@@ -52,6 +52,9 @@ $count = User::query()->where('status', 1)->count();        // int
 $name  = User::query()->where('id', 1)->value('name');      // 单个标量
 $names = User::query()->limit(5)->pluck('name');            // 字段值列表
 
+// 携带 GROUP BY 时 count()/paginate() 的总数按分组数计(每组一行)
+$groups = User::query()->group('status')->count();          // 分组数
+
 // 静态转发(__callStatic): 直接以模型名调用构建器方法
 User::where('status', 1)->orderBy('id')->get();
 ```
@@ -69,7 +72,7 @@ $user->refresh();               // 原地从库重载 → 覆盖为库里真实�
 $user->fresh();                 // 返回新的当前库状态实例(不修改本实例)
 ```
 
-- `refresh()`: 记录被删(含软删)时返回 `null`, 实例保持原状
+- `refresh()`: 记录被删(含软删)时返回 `null`, 实例保持原状; 已加载的关系一并清空, 再访问时按需重载
 - `fresh()`: 与 `find()` 一致, 软删记录返回 `null`
 
 ## 分页
@@ -97,7 +100,7 @@ $user->getKey();        // 自增主键
 
 // 更新(自动刷新 updated_at)
 $user->name='李四';
-$user->save();
+$user->save();                  // 0 行受影响(记录已不存在或并发下状态已变化)时返回 false 并回滚内存中的 updated_at 刷新
 
 // 更新(Eloquent 风格, 等价 fill()+save(), 受 fillable 白名单约束)
 $user->update(['name'=>'李四','age'=>21]);
@@ -190,6 +193,7 @@ User::with('roles')->get();          // 多对多预加载 = 父集合 + 中间�
 - 默认外键 = 父模型类名 snake + `_id`(`User` → `user_id`), 默认主键 = 模型主键; 可显式传 `$this->hasMany(Order::class, 'author_id', 'id')`
 - 多对多默认中间表 = 双方表名按字母序拼接(`User`↔`Role` → `role_user`), 默认中间表键 = 双方 snake + `_id`; 可显式传 `$this->belongsToMany(Role::class, 'user_role', 'user_id', 'role_id', 'id', 'id')`
 - 关联模型若启用软删除, 关系查询/预加载自动带上 `deleted_at IS NULL`
+- **预加载保留关系方法链上的查询设置**(字段/条件/排序/分组等, 如 `orders(): HasMany { return $this->hasMany(Order::class)->where('status', 1); }`), 与惰性加载行为一致; 关系设置了 `limit`/`offset` 时预加载抛 `OrmException`(100741, 批量查询无法表达按父模型取前 N 条)
 - `with()` 只接受声明了关系返回类型的方法名; 传入其他方法名(如 `delete`)在加载时抛 `OrmException`
 - **关系查询走相关模型自身的连接**(支持跨库关系查询): 模型 `$connection` 按类生效, `User` 配 `default`、`Order` 配 `order_db` 时, `$user->orders` 查询落在 `order_db` 上。跨库**事务**仍不支持(需同库)
 - 未持久化父模型上 `isset($user->orders)` / `empty($user->orders)` 返回 `false`, 不触发查询; 显式调用 `$user->orders()` 仍会因缺少父主键抛 `OrmException`
