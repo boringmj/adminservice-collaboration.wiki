@@ -62,6 +62,7 @@ User::where('status', 1)->orderBy('id')->get();
 查询条件与 [数据库](数据库) 中的 `Query` 一致: `where`/`whereIn`/`whereBetween`/`whereNull`/`whereGroup`/`join`/`order`/`group`/`limit`/`offset`/`field`/`distinct`/`lock` 等均可用。
 
 - 查询执行失败(如连接中断)抛 `QueryException`, 不会静默返回空集合; 关系预加载与 `refresh()` 同样如此
+- 显式 `from()` 指定的主表优先, 不被模型默认表覆盖
 
 ### 从数据库重载
 
@@ -197,6 +198,7 @@ User::with('roles')->get();          // 多对多预加载 = 父集合 + 中间�
 - `with()` 只接受声明了关系返回类型的方法名; 传入其他方法名(如 `delete`)在加载时抛 `OrmException`
 - **关系查询走相关模型自身的连接**(支持跨库关系查询): 模型 `$connection` 按类生效, `User` 配 `default`、`Order` 配 `order_db` 时, `$user->orders` 查询落在 `order_db` 上。跨库**事务**仍不支持(需同库)
 - 未持久化父模型上 `isset($user->orders)` / `empty($user->orders)` 返回 `false`, 不触发查询; 显式调用 `$user->orders()` 仍会因缺少父主键抛 `OrmException`
+- `belongsTo` 外键为 null 时惰性访问抛 `OrmException`(100720), 不发 `IS NULL` 查询; 预加载跳过 null 外键行
 
 ## 关系写入
 
@@ -233,7 +235,7 @@ $ids=$user->roles()->sync([1, 2, 3]);          // 对账: 插缺删多, 返回�
 $ids=$user->roles()->sync([1, 2], false);      // 只增不删
 ```
 
-- 中间表附加字段(如 `role_user.level`)在 attach/sync 的 `[主键=>字段]` 映射中给出
+- 中间表附加字段(如 `role_user.level`)在 attach/sync 的 `[主键=>字段]` 映射中给出; 纯主键列表要求值全为标量, 值含数组的列表按映射处理(主键恰为 0、1 不误判)
 - 父模型未持久化时抛 `OrmException`
 
 ## 自动时间戳
@@ -261,6 +263,7 @@ Post::query()->where(...)->forceDelete(); // 批量物理删
 ```
 
 - 实例 `delete()` / `restore()` 只在状态匹配时更新(未删→删、已删→恢复); 0 行受影响时返回 `false` 并保持内存状态, 并发下不会覆盖另一进程已改变的状态。
+- 软删成功后内存快照同步, 之后无脏字段的 `save()` 不再发查询重写 `deleted_at`; 实例 `save()` 的更新条件带 `deleted_at IS NULL`, 已软删记录返回 `false`, 需要改写已软删行请先 `restore()` 或用 `forceDelete()`。
 
 ## 规则与注意事项
 
