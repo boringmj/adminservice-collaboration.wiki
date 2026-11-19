@@ -51,6 +51,7 @@ $users = User::query()
 $count = User::query()->where('status', 1)->count();        // int
 $name  = User::query()->where('id', 1)->value('name');      // 单个标量
 $names = User::query()->limit(5)->pluck('name');            // 字段值列表
+// value()/pluck() 支持限定名(table.col), 取值按列段, 不会静默返回 null
 
 // 携带 GROUP BY 时 count()/paginate() 的总数按分组数计(每组一行)
 $groups = User::query()->group('status')->count();          // 分组数
