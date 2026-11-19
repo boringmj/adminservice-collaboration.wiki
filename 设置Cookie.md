@@ -59,6 +59,7 @@ $response->cookie('name',new CookieOptions('',1)); // 过期时间设为过去
 Cookie 的默认属性来自 `AdminService/config/cookie.php`(`prefix` / `expire` / `path` / `domain` / `secure` / `httponly` / `samesite`)\
 默认 `httponly=true`、`samesite='Lax'`、`secure=false`; 生产环境应把 `secure` 设为 `true`(仅 HTTPS 下发)。`samesite` 只接受 `Lax` / `Strict` / `None`, 空串表示不设置; `None` 必须配合 `secure=true`, 否则抛异常\
 `CookieOptions` 中为 `null` 的属性使用配置默认值; `expires` 为 `null` 时使用 `cookie.expire` 相对秒数\
+`expires` / `expire` 只接受整数与整数字符串(负数时间戳合法, 用于过期删除), 其他值抛 `InvalidArgumentException`(`Cookie` 下发路径包装为异常 100405), 不再静默转 0 变成会话 Cookie\
 下发发生在响应发送阶段(`sendHeaders()`), 因此本次请求内读请求 Cookie 取不到刚下发的值 —— 与浏览器行为一致
 
 ## 底层实现
