@@ -1,0 +1,104 @@
+# 请求与响应 DTO
+
+DTO(数据传输对象)用于把请求数据装配为类型化对象、把响应数据投影为显式字段。请求与响应各有一个契约接口, 框架只识别契约, 不按类名或目录自动推断。
+
+## 请求 DTO
+
+控制器形参的类型实现 `base\RequestDtoInterface` 时, 框架从当前请求数据装配该对象, 不再走容器自动装配:
+
+```php
+use base\RequestDtoInterface;
+
+final class Pagination implements RequestDtoInterface {
+    public function __construct(
+        public int $page=1,
+        public int $size=10,
+        public string $keyword=''
+    ) {
+    }
+}
+
+#[Route('GET','/demo/dto/echo')]
+public function echo(Pagination $query): array {
+    return array('page'=>$query->page);
+}
+```
+
+装配规则:
+
+- 只装配构造函数参数, 参数名就是请求键名; 构造函数参数不能声明为可变参数
+- 形参类型必须是具体 DTO 类; 接口类型即使继承 `RequestDtoInterface` 也会在装配期报错, 不静默回落到容器自动装配
+- 数据区默认按 `param()` 的 `ALL_PARAM` 语义检索: 属性区(路由占位符)优先, 再按 `request.default.param.order` 检索输入区; JSON 请求体是否参与与 `param()` 一致, 由 `request.default.param.input` 决定(默认合并进 POST)
+- 类级 `#[Source(\base\Request::GET_PARAM|\base\Request::POST_PARAM)]` 可限定数据区, 复用 `Request` 的位掩码; 声明后属性区不再参与
+- 缺键取构造函数默认值或 `null`; 既无默认值也不可空的参数记为字段错误
+- 标量按参数解析器的弱类型规则转换; 具体 `BackedEnum` 枚举类用 `tryFrom()` 按值转换, 非法值记为字段错误; `BackedEnum` / `UnitEnum` / `Enum` 接口与无 backing 枚举不能用于 DTO 参数
+- 不支持嵌套 DTO 与 DTO 数组; 结构字段(如 `array` 类型)按请求原值传入
+- 请求数据不会直接装配进 ORM 模型, 需要时在控制器里显式转换
+- 没有活动请求的场合(如命令行)解析 DTO 形参时抛异常
+
+## 请求校验
+
+实现 `base\RequestDtoValidationInterface` 的静态 `rules()` 与 `messages()`, 规则写法与 `Validator` 一致:
+
+```php
+final class Login implements RequestDtoInterface,RequestDtoValidationInterface {
+    public function __construct(public string $username='',public string $password='') {
+    }
+
+    public static function rules(): array {
+        return array('username'=>'required|min_length:3','password'=>'required|min_length:6');
+    }
+
+    public static function messages(): array {
+        return array('username.required'=>'用户名不能为空');
+    }
+}
+```
+
+- 校验数据包含构造函数参数与规则中声明的其他字段; 缺键时校验看到的是实际生效的默认值
+- 错误一次性收集, 以 `AdminService\Http\ValidationException` 抛出, 状态码 422
+- JSON 请求正文为 `{"error":{"status":422,"message":"...","errors":{"字段名":["消息"]}}}`; 纯文本正文只输出首个错误; 全部字段错误写入日志
+
+## 响应 DTO
+
+返回值实现 `base\ResponseDtoInterface` 时, 响应处理器先调用 `toArray()` 再编码:
+
+```php
+use base\ResponseDtoInterface;
+
+final class UserSummary implements ResponseDtoInterface {
+    public function __construct(
+        private int $id,
+        private string $name,
+        private string $password
+    ) {
+    }
+
+    public function toArray(): array {
+        return array('id'=>$this->id,'name'=>$this->name);
+    }
+}
+```
+
+- `application/json` 与 `text/html` / `text/plain` 处理器都识别契约; 未实现契约的对象仍按原有规则编码(公开属性)
+- 输出字段完全由 `toArray()` 决定, 框架不反射导出属性, 内部字段不会因为遗漏排除而输出
+- 只识别顶层返回值; 数组或对象内部的 DTO 不递归转换
+- 实现 `JsonSerializable` 的对象不需要本契约, `json_encode` 会按其规则处理
+
+## 与实体的边界
+
+请求 DTO 只负责传输与校验, 写入模型、查询实体由业务代码显式完成; 响应 DTO 只负责输出投影。路径参数解析为 ORM 实体属于长期搁置项, 见 [待规划与观察项](待规划)。
+
+## 示例
+
+演示应用提供一条路由:
+
+- `/demo/dto/echo?page=2&size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
+- `/demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
+
+源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
+
+\
+\
+\
+[<返回类型](返回类型) | [错误处理>](错误处理)
