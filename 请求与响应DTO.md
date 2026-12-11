@@ -35,7 +35,12 @@ public function echo(Pagination $query): array {
 - 类级 `#[Source(\base\Request::GET_PARAM|\base\Request::POST_PARAM)]` 可限定数据区, 复用 `Request` 的位掩码; 声明后属性区不再参与
 - 缺键取构造函数默认值或 `null`; 既无默认值也不可空的参数记为字段错误
 - 标量按参数解析器的弱类型规则转换; 具体 `BackedEnum` 枚举类用 `tryFrom()` 按值转换, 非法值记为字段错误; `BackedEnum` / `UnitEnum` / `Enum` 接口与无 backing 枚举不能用于 DTO 参数
-- 不支持嵌套 DTO 与 DTO 数组; 结构字段(如 `array` 类型)按请求原值传入
+- 构造函数参数类型实现 `RequestDtoInterface` 时, 从同名子数组递归装配; 子字段的缺失、类型与规则错误都带 `父字段.子字段` 前缀
+- 嵌套字段的值必须是关联数组; 列表形式与非数组值记为类型错误
+- 缺键使用默认对象或调用方直接传入实例时, 同样按子 DTO 规则校验该实例
+- 嵌套深度上限由 `request.default.dto.max_depth` 控制, 默认 `8`; 超过上限记为字段错误
+- 嵌套 DTO 的类级 `#[Source]` 不参与子数组取值, 数据区语义只对顶层生效
+- DTO 数组尚未支持; 结构字段(如 `array` 类型)按请求原值传入
 - 请求数据不会直接装配进 ORM 模型, 需要时在控制器里显式转换
 - 没有活动请求的场合(如命令行)解析 DTO 形参时抛异常
 
@@ -61,6 +66,7 @@ final class Login implements RequestDtoInterface,RequestDtoValidationInterface {
 - 校验数据包含构造函数参数与规则中声明的其他字段; 缺键时校验看到的是实际生效的默认值
 - 错误一次性收集, 以 `AdminService\Http\ValidationException` 抛出, 状态码 422
 - JSON 请求正文为 `{"error":{"status":422,"message":"...","errors":{"字段名":["消息"]}}}`; 纯文本正文只输出首个错误; 全部字段错误写入日志
+- 嵌套字段的错误键使用 `父字段.子字段`, 如 `contact.name`
 
 ## 响应 DTO
 
@@ -94,10 +100,11 @@ final class UserSummary implements ResponseDtoInterface {
 
 ## 示例
 
-演示应用提供一条路由:
+演示应用提供两条路由:
 
 - `/demo/dto/echo?page=2&page_size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
 - `/demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
+- `/demo/dto/nested?username=alice&contact[name]=张三&contact[phone]=13800000000`: 嵌套 DTO 从 `contact` 子数组装配
 
 源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
 
