@@ -40,9 +40,21 @@ public function echo(Pagination $query): array {
 - 缺键使用默认对象或调用方直接传入实例时, 同样按子 DTO 规则校验该实例
 - 嵌套深度上限由 `request.default.dto.max_depth` 控制, 默认 `8`; 超过上限记为字段错误
 - 嵌套 DTO 的类级 `#[Source]` 不参与子数组取值, 数据区语义只对顶层生效
-- DTO 数组尚未支持; 结构字段(如 `array` 类型)按请求原值传入
+- 数组字段用 `array` 类型加 `#[DtoArray(元素类::class)]` 声明; 请求值必须是顺序数组, 元素从同名子数组装配
+- DTO 数组元素错误键为 `字段.索引.子字段`, 如 `items.0.name`
+- 未声明 `#[DtoArray]` 的结构字段(如 `array` 类型)按请求原值传入
 - 请求数据不会直接装配进 ORM 模型, 需要时在控制器里显式转换
 - 没有活动请求的场合(如命令行)解析 DTO 形参时抛异常
+
+```php
+final class OrderList implements RequestDtoInterface {
+    public function __construct(
+        #[DtoArray(OrderItem::class)]
+        public array $items=array()
+    ) {
+    }
+}
+```
 
 ## 请求校验
 
@@ -105,6 +117,7 @@ final class UserSummary implements ResponseDtoInterface {
 - `/demo/dto/echo?page=2&page_size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
 - `/demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
 - `/demo/dto/nested?username=alice&contact[name]=张三&contact[phone]=13800000000`: 嵌套 DTO 从 `contact` 子数组装配
+- `/demo/dto/array?contacts[0][name]=张三&contacts[0][phone]=13800000000`: DTO 数组按索引子数组装配
 
 源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
 
