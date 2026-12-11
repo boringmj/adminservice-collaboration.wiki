@@ -7,11 +7,13 @@ DTO(数据传输对象)用于把请求数据装配为类型化对象、把响应
 控制器形参的类型实现 `base\RequestDtoInterface` 时, 框架从当前请求数据装配该对象, 不再走容器自动装配:
 
 ```php
+use base\Attribute\MapFrom;
 use base\RequestDtoInterface;
 
 final class Pagination implements RequestDtoInterface {
     public function __construct(
         public int $page=1,
+        #[MapFrom('page_size')]
         public int $size=10,
         public string $keyword=''
     ) {
@@ -26,8 +28,9 @@ public function echo(Pagination $query): array {
 
 装配规则:
 
-- 只装配构造函数参数, 参数名就是请求键名; 构造函数参数不能声明为可变参数
+- 只装配构造函数参数; 未标注 `#[MapFrom]` 时参数名就是请求键名; 构造函数参数不能声明为可变参数
 - 形参类型必须是具体 DTO 类; 接口类型即使继承 `RequestDtoInterface` 也会在装配期报错, 不静默回落到容器自动装配
+- 构造参数可加 `#[MapFrom('请求键')]` 改请求键名; 参数名仍是 DTO 字段名, 规则与错误键使用字段名; 空键、同一构造函数内重复映射在元数据构建期报错
 - 数据区默认按 `param()` 的 `ALL_PARAM` 语义检索: 属性区(路由占位符)优先, 再按 `request.default.param.order` 检索输入区; JSON 请求体是否参与与 `param()` 一致, 由 `request.default.param.input` 决定(默认合并进 POST)
 - 类级 `#[Source(\base\Request::GET_PARAM|\base\Request::POST_PARAM)]` 可限定数据区, 复用 `Request` 的位掩码; 声明后属性区不再参与
 - 缺键取构造函数默认值或 `null`; 既无默认值也不可空的参数记为字段错误
@@ -93,7 +96,7 @@ final class UserSummary implements ResponseDtoInterface {
 
 演示应用提供一条路由:
 
-- `/demo/dto/echo?page=2&size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
+- `/demo/dto/echo?page=2&page_size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
 - `/demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
 
 源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
