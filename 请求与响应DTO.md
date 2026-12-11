@@ -33,6 +33,7 @@ public function echo(Pagination $query): array {
 - 构造参数可加 `#[MapFrom('请求键')]` 改请求键名; 参数名仍是 DTO 字段名, 规则与错误键使用字段名; 空键、同一构造函数内重复映射在元数据构建期报错
 - 数据区默认按 `param()` 的 `ALL_PARAM` 语义检索: 属性区(路由占位符)优先, 再按 `request.default.param.order` 检索输入区; JSON 请求体是否参与与 `param()` 一致, 由 `request.default.param.input` 决定(默认合并进 POST)
 - 类级 `#[Source(\base\Request::GET_PARAM|\base\Request::POST_PARAM)]` 可限定数据区, 复用 `Request` 的位掩码; 声明后属性区不再参与
+- 构造参数可加 `#[Source(掩码)]` 覆盖类级数据区; 嵌套层忽略参数级 `Source`
 - 缺键取构造函数默认值或 `null`; 既无默认值也不可空的参数记为字段错误
 - 标量按参数解析器的弱类型规则转换; 具体 `BackedEnum` 枚举类用 `tryFrom()` 按值转换, 非法值记为字段错误; `BackedEnum` / `UnitEnum` / `Enum` 接口与无 backing 枚举不能用于 DTO 参数
 - 构造函数参数类型实现 `RequestDtoInterface` 时, 从同名子数组递归装配; 子字段的缺失、类型与规则错误都带 `父字段.子字段` 前缀
@@ -80,14 +81,67 @@ final class Login implements RequestDtoInterface,RequestDtoValidationInterface {
 - JSON 请求正文为 `{"error":{"status":422,"message":"...","errors":{"字段名":["消息"]}}}`; 纯文本正文只输出首个错误; 全部字段错误写入日志
 - 嵌套字段的错误键使用 `父字段.子字段`, 如 `contact.name`
 
+同一 DTO 需要按接口场景复用规则时, 实现 `base\RequestDtoSceneValidationInterface` 的 `scenes()`(场景名 => 字段列表), 并在控制器形参上加 `#[Scene('场景名')]`:
+
+```php
+final class UserForm implements RequestDtoInterface,RequestDtoSceneValidationInterface {
+    public function __construct(public string $name='',public string $token='') {
+    }
+
+    public static function rules(): array {
+        return array('name'=>'required','token'=>'required');
+    }
+
+    public static function messages(): array {
+        return array();
+    }
+
+    public static function scenes(): array {
+        return array('create'=>array('name','token'),'update'=>array('name'));
+    }
+}
+```
+
+- 场景只缩小校验字段, 不改变规则
+- 未知场景、场景字段缺少规则、DTO 未实现场景契约都会抛异常
+
+## 上传文件
+
+构造函数参数类型为 `base\AbstractUploadFiles` 时按参数名读取单字段上传, 类型为 `base\AbstractUploadFilesForm` 时读取整个上传表单:
+
+```php
+final class AvatarForm implements RequestDtoInterface,RequestDtoValidationInterface {
+    public function __construct(
+        public AbstractUploadFiles $avatar
+    ) {
+    }
+
+    public static function rules(): array {
+        return array('avatar'=>'required|min:1');
+    }
+
+    public static function messages(): array {
+        return array();
+    }
+}
+```
+
+- 上传字段只在顶层 DTO 生效, 嵌套 DTO 中使用会抛异常
+- 校验数据是文件数量; 单字段缺文件且不可空时记为必填错误, 可空时为 `null`
+- 上传类型不能与其他类型组成联合类型, 也不接受参数级 `#[Source]`
+
 ## 响应 DTO
 
-返回值实现 `base\ResponseDtoInterface` 时, 响应处理器先调用 `toArray()` 再编码:
+返回值实现 `base\ResponseDtoInterface` 时由 `json_encode` 调用 `jsonSerialize()` 编码, 默认实现 `ResponseDtoTrait` 转发到 `toArray()`:
 
 ```php
 use base\ResponseDtoInterface;
+use base\ResponseDtoTrait;
 
 final class UserSummary implements ResponseDtoInterface {
+
+    use ResponseDtoTrait;
+
     public function __construct(
         private int $id,
         private string $name,
@@ -101,10 +155,11 @@ final class UserSummary implements ResponseDtoInterface {
 }
 ```
 
-- `application/json` 与 `text/html` / `text/plain` 处理器都识别契约; 未实现契约的对象仍按原有规则编码(公开属性)
+- 契约继承 `JsonSerializable`; 顶层、嵌套与数组中的响应 DTO 都由 `json_encode` 调用 `jsonSerialize()` 递归转换
 - 输出字段完全由 `toArray()` 决定, 框架不反射导出属性, 内部字段不会因为遗漏排除而输出
-- 只识别顶层返回值; 数组或对象内部的 DTO 不递归转换
-- 实现 `JsonSerializable` 的对象不需要本契约, `json_encode` 会按其规则处理
+- 循环引用由 `json_encode` 报错, 处理器抛出序列化异常
+- 未实现契约的普通对象仍按公开属性编码; 实现 `JsonSerializable` 的对象不需要本契约
+- 接口在 2026/12/11 起继承 `JsonSerializable`, 现有实现需 `use ResponseDtoTrait;` 或自行实现 `jsonSerialize(): array`
 
 ## 与实体的边界
 
@@ -112,12 +167,13 @@ final class UserSummary implements ResponseDtoInterface {
 
 ## 示例
 
-演示应用提供两条路由:
+演示应用提供四条路由:
 
 - `/demo/dto/echo?page=2&page_size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
 - `/demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
 - `/demo/dto/nested?username=alice&contact[name]=张三&contact[phone]=13800000000`: 嵌套 DTO 从 `contact` 子数组装配
 - `/demo/dto/array?contacts[0][name]=张三&contacts[0][phone]=13800000000`: DTO 数组按索引子数组装配
+- `/demo/dto/nested-response`: 嵌套响应 DTO 递归序列化
 
 源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
 
