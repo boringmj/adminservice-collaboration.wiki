@@ -167,13 +167,18 @@ final class UserSummary implements ResponseDtoInterface {
 
 ## 示例
 
-演示应用提供四条路由:
+演示应用提供以下路由, `GET /demo/dto` 返回完整索引:
 
-- `/demo/dto/echo?page=2&page_size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
-- `/demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
-- `/demo/dto/nested?username=alice&contact[name]=张三&contact[phone]=13800000000`: 嵌套 DTO 从 `contact` 子数组装配
-- `/demo/dto/array?contacts[0][name]=张三&contacts[0][phone]=13800000000`: DTO 数组按索引子数组装配
-- `/demo/dto/nested-response`: 嵌套响应 DTO 递归序列化
+- `GET /demo/dto`: 示例索引
+- `GET /demo/dto/echo?page=2&page_size=20&keyword=框架`: 返回 `application/json`, 正文由 `UserSummaryDto::toArray()` 决定
+- `GET /demo/dto/echo?page=0`: 返回 `422`; 带 `Accept: application/json` 时正文包含 `error.errors`
+- `GET /demo/dto/nested?username=alice&contact[name]=张三&contact[phone]=13800000000`: 嵌套 DTO 从 `contact` 子数组装配; 缺少 `contact.name` 时返回 `422`, 错误键为 `contact.name`
+- `GET /demo/dto/array?contacts[0][name]=张三&contacts[0][phone]=13800000000`: DTO 数组按索引子数组装配
+- `GET /demo/dto/nested-response`: 嵌套响应 DTO 递归序列化
+- `POST /demo/dto/scene/create`, JSON 正文 `{"user_name":"alice","token":"t","status":"open"}`: create 场景同时校验令牌与枚举状态
+- `POST /demo/dto/scene/update`, JSON 正文 `{"user_name":"alice"}`: update 场景跳过令牌校验
+- `POST /demo/dto/source?from_get=Q`, JSON 正文 `{"from_post":"P"}`: 类级只读查询串, `from_post` 字段单独读表单体
+- `POST /demo/dto/upload`, `multipart/form-data`, 文件字段 `file`: 上传文件装配, 校验数据为文件数量
 
 源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
 
