@@ -198,7 +198,7 @@ User::with('roles')->get();          // 多对多预加载 = 父集合 + 中间�
 - **预加载保留关系方法链上的查询设置**(字段/条件/排序/分组等, 如 `orders(): HasMany { return $this->hasMany(Order::class)->where('status', 1); }`), 与惰性加载行为一致; 关系设置了 `limit`/`offset` 时预加载抛 `OrmException`(100741, 批量查询无法表达按父模型取前 N 条)
 - `with()` 只接受声明了关系返回类型的方法名; 传入其他方法名(如 `delete`)在加载时抛 `OrmException`
 - **关系查询走相关模型自身的连接**(支持跨库关系查询): 模型 `$connection` 按类生效, `User` 配 `default`、`Order` 配 `order_db` 时, `$user->orders` 查询落在 `order_db` 上。跨库**事务**仍不支持(需同库)
-- 未持久化父模型上 `isset($user->orders)` / `empty($user->orders)` 返回 `false`, 不触发查询; 显式调用 `$user->orders()` 仍会因缺少父主键抛 `OrmException`
+- 未持久化父模型上 `isset($user->orders)` 返回 `false`、`empty($user->orders)` 返回 `true`（`__isset()` 返回 `false`），均不触发查询; 显式调用 `$user->orders()` 仍会因缺少父主键抛 `OrmException`
 - `belongsTo` 外键为 null 时惰性访问抛 `OrmException`(100720), 不发 `IS NULL` 查询; 预加载跳过 null 外键行
 
 ## 关系写入
