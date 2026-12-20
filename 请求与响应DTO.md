@@ -4,11 +4,11 @@ DTO(数据传输对象)用于把请求数据装配为类型化对象、把响应
 
 ## 请求 DTO
 
-控制器形参的类型实现 `base\RequestDtoInterface` 时, 框架从当前请求数据装配该对象, 不再走容器自动装配:
+控制器形参的类型实现 `base\Dto\RequestDtoInterface` 时, 框架从当前请求数据装配该对象, 不再走容器自动装配:
 
 ```php
 use base\Attribute\MapFrom;
-use base\RequestDtoInterface;
+use base\Dto\RequestDtoInterface;
 
 final class Pagination implements RequestDtoInterface {
     public function __construct(
@@ -44,7 +44,7 @@ public function echo(Pagination $query): array {
 - 数组字段用 `array` 类型加 `#[DtoArray(元素类::class)]` 声明; 请求值必须是顺序数组, 元素从同名子数组装配
 - DTO 数组元素错误键为 `字段.索引.子字段`, 如 `items.0.name`
 - 未声明 `#[DtoArray]` 的结构字段(如 `array` 类型)按请求原值传入
-- 请求数据不会自动装配进 ORM 模型; 需要转换时可选实现 `base\RequestDtoModelInterface`, 见「模型绑定」
+- 请求数据不会自动装配进 ORM 模型; 需要转换时可选实现 `base\Dto\RequestDtoModelInterface`, 见「模型绑定」
 - 没有活动请求的场合(如命令行)解析 DTO 形参时抛异常
 
 ```php
@@ -59,7 +59,7 @@ final class OrderList implements RequestDtoInterface {
 
 ## 请求校验
 
-实现 `base\RequestDtoValidationInterface` 的静态 `rules()` 与 `messages()`, 规则写法与 `Validator` 一致:
+实现 `base\Dto\RequestDtoValidationInterface` 的静态 `rules()` 与 `messages()`, 规则写法与 `Validator` 一致:
 
 ```php
 final class Login implements RequestDtoInterface,RequestDtoValidationInterface {
@@ -81,7 +81,7 @@ final class Login implements RequestDtoInterface,RequestDtoValidationInterface {
 - JSON 请求正文为 `{"error":{"status":422,"message":"...","errors":{"字段名":["消息"]}}}`; 纯文本正文只输出首个错误; 全部字段错误写入日志
 - 嵌套字段的错误键使用 `父字段.子字段`, 如 `contact.name`
 
-同一 DTO 需要按接口场景复用规则时, 实现 `base\RequestDtoSceneValidationInterface` 的 `scenes()`(场景名 => 字段列表), 并在控制器形参上加 `#[Scene('场景名')]`:
+同一 DTO 需要按接口场景复用规则时, 实现 `base\Dto\RequestDtoSceneValidationInterface` 的 `scenes()`(场景名 => 字段列表), 并在控制器形参上加 `#[Scene('场景名')]`:
 
 ```php
 final class UserForm implements RequestDtoInterface,RequestDtoSceneValidationInterface {
@@ -132,11 +132,11 @@ final class AvatarForm implements RequestDtoInterface,RequestDtoValidationInterf
 
 ## 响应 DTO
 
-返回值实现 `base\ResponseDtoInterface` 时由 `json_encode` 调用 `jsonSerialize()` 编码, 默认实现 `ResponseDtoTrait` 转发到 `toArray()`:
+返回值实现 `base\Dto\ResponseDtoInterface` 时由 `json_encode` 调用 `jsonSerialize()` 编码, 默认实现 `ResponseDtoTrait` 转发到 `toArray()`:
 
 ```php
-use base\ResponseDtoInterface;
-use base\ResponseDtoTrait;
+use base\Dto\ResponseDtoInterface;
+use base\Dto\ResponseDtoTrait;
 
 final class UserSummary implements ResponseDtoInterface {
 
@@ -165,13 +165,13 @@ final class UserSummary implements ResponseDtoInterface {
 
 请求 DTO 与响应 DTO 可通过可选契约连接到现有 `base\Orm\Model`; 未实现时维持原有行为。绑定只构造或填充模型, 不自动保存。
 
-请求 DTO 实现 `base\RequestDtoModelInterface` 并使用 `base\RequestDtoModelTrait`:
+请求 DTO 实现 `base\Dto\RequestDtoModelInterface` 并使用 `base\Dto\RequestDtoModelTrait`:
 
 ```php
 use base\Attribute\MapFrom;
 use base\Attribute\MapTo;
-use base\RequestDtoModelInterface;
-use base\RequestDtoModelTrait;
+use base\Dto\RequestDtoModelInterface;
+use base\Dto\RequestDtoModelTrait;
 
 final class UserCreateDto implements RequestDtoInterface,RequestDtoModelInterface {
 
@@ -201,12 +201,12 @@ $dto->fillModel($model);     // 填充已有模型, 未保存
 - 默认转换 `BackedEnum` 为 backing 值并递归转换数组; 其他对象(嵌套 DTO、UnitEnum、上传对象等)抛 `InvalidArgumentException`, 可重写 `toModelData()` 自定义字段名、过滤字段或转换嵌套值
 - 模型类无效或需要构造参数、构造参数缺少同名实例属性、属性为静态或未初始化、可变参数构造参数时抛 `LogicException`
 
-响应 DTO 实现 `base\ResponseDtoModelInterface` 并使用 `base\ResponseDtoModelTrait`:
+响应 DTO 实现 `base\Dto\ResponseDtoModelInterface` 并使用 `base\Dto\ResponseDtoModelTrait`:
 
 ```php
 use base\Attribute\MapFrom;
-use base\ResponseDtoModelInterface;
-use base\ResponseDtoModelTrait;
+use base\Dto\ResponseDtoModelInterface;
+use base\Dto\ResponseDtoModelTrait;
 
 final class UserSummaryDto implements ResponseDtoInterface,ResponseDtoModelInterface {
 
