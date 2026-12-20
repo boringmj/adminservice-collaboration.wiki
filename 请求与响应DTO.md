@@ -44,7 +44,7 @@ public function echo(Pagination $query): array {
 - 数组字段用 `array` 类型加 `#[DtoArray(元素类::class)]` 声明; 请求值必须是顺序数组, 元素从同名子数组装配
 - DTO 数组元素错误键为 `字段.索引.子字段`, 如 `items.0.name`
 - 未声明 `#[DtoArray]` 的结构字段(如 `array` 类型)按请求原值传入
-- 请求数据不会直接装配进 ORM 模型, 需要时在控制器里显式转换
+- 请求数据不会自动装配进 ORM 模型; 需要转换时可选实现 `base\RequestDtoModelInterface`, 见「模型绑定」
 - 没有活动请求的场合(如命令行)解析 DTO 形参时抛异常
 
 ```php
@@ -161,9 +161,84 @@ final class UserSummary implements ResponseDtoInterface {
 - 未实现契约的普通对象仍按公开属性编码; 实现 `JsonSerializable` 的对象不需要本契约
 - 接口在 2026/12/11 起继承 `JsonSerializable`, 现有实现需 `use ResponseDtoTrait;` 或自行实现 `jsonSerialize(): array`
 
+## 模型绑定
+
+请求 DTO 与响应 DTO 可通过可选契约连接到现有 `base\Orm\Model`; 未实现时维持原有行为。绑定只构造或填充模型, 不自动保存。
+
+请求 DTO 实现 `base\RequestDtoModelInterface` 并使用 `base\RequestDtoModelTrait`:
+
+```php
+use base\Attribute\MapFrom;
+use base\Attribute\MapTo;
+use base\RequestDtoModelInterface;
+use base\RequestDtoModelTrait;
+
+final class UserCreateDto implements RequestDtoInterface,RequestDtoModelInterface {
+
+    use RequestDtoModelTrait;
+
+    public function __construct(
+        #[MapFrom('user_name')]
+        #[MapTo('name')]
+        public string $displayName='',
+        public int $age=0
+    ) {
+    }
+
+    protected static function modelClass(): string {
+        return User::class;
+    }
+}
+
+$model=$dto->toModel();      // 新建模型并填充, 未保存
+$dto->fillModel($model);     // 填充已有模型, 未保存
+```
+
+- `toModel()` 按 `modelClass()` 创建模型并调用 `fillModel()`; 目标类必须可实例化且继承 `base\Orm\Model`
+- 默认按构造函数参数名读取同名属性作为模型属性名; `#[MapFrom]` 只影响请求键, 不重命名模型属性
+- 构造参数可加 `#[MapTo('模型属性名')]` 改写写入的模型属性名; 同一模型属性被多个 DTO 字段映射时抛 `LogicException`; 空字段名与首尾空白在注解构造时拒绝, 注解只在请求模型绑定 DTO 构造参数可用, 元数据构建与预热时校验
+- 填充走 `Model::fill()`, 继续受 `$fillable` 白名单约束; DTO 中的 `null` 字段照常写入
+- 默认转换 `BackedEnum` 为 backing 值并递归转换数组; 其他对象(嵌套 DTO、UnitEnum、上传对象等)抛 `InvalidArgumentException`, 可重写 `toModelData()` 自定义字段名、过滤字段或转换嵌套值
+- 模型类无效或需要构造参数、构造参数缺少同名实例属性、属性为静态或未初始化、可变参数构造参数时抛 `LogicException`
+
+响应 DTO 实现 `base\ResponseDtoModelInterface` 并使用 `base\ResponseDtoModelTrait`:
+
+```php
+use base\Attribute\MapFrom;
+use base\ResponseDtoModelInterface;
+use base\ResponseDtoModelTrait;
+
+final class UserSummaryDto implements ResponseDtoInterface,ResponseDtoModelInterface {
+
+    use ResponseDtoTrait;
+    use ResponseDtoModelTrait;
+
+    public function __construct(
+        private int $id,
+        #[MapFrom('name')]
+        private string $displayName=''
+    ) {
+    }
+
+    public function toArray(): array {
+        return array('id'=>$this->id,'name'=>$this->displayName);
+    }
+}
+
+$dto=UserSummaryDto::fromModel($model);   // 读取模型属性
+$dto=UserSummaryDto::fromArray(array('id'=>'7','name'=>'alice'));
+```
+
+- `fromModel()` 读取 `Model::getAttributes()`, 按构造函数参数名取字段; 构造参数可加 `#[MapFrom('模型属性名')]` 指定读取的模型属性键; 缺键依次使用参数默认值、可空 `null`, 否则抛 `InvalidArgumentException`
+- 响应 DTO 构造参数使用 `#[MapTo]` 抛 `LogicException`; 字段改名使用 `#[MapFrom]` 或自行实现 `fromModel()`; 两个字段映射到同一源键时抛 `LogicException`; 可变参数与重复源键、`MapTo` 位置在元数据构建/预热期也会校验
+- 标量按弱类型规则转换(整数字符串与有限数值字符串转 int、数字字符串转 float、标量转 string / bool); `BackedEnum` 按 backing 值转换; 其他类类型要求已是实例; 支持联合、交叉类型与 nullable; 联合类型无精确匹配时按 int → float → string → bool 顺序转换
+- 非法枚举值、类型不匹配、非空字段显式为 `null`、可变参数构造函数抛异常; 转换失败信息写明 DTO 类名与字段名; 映射键缺失时同时写明源键名
+- `fromArray()` 为 trait 提供的便捷入口, 同样按 `#[MapFrom]` 读取映射键; 需要处理关联或复杂转换时可直接实现 `fromModel()`
+- 输出字段仍完全由 `toArray()` 决定
+
 ## 与实体的边界
 
-请求 DTO 只负责传输与校验, 写入模型、查询实体由业务代码显式完成; 响应 DTO 只负责输出投影。路径参数解析为 ORM 实体属于长期搁置项, 见 [待规划与观察项](待规划)。
+请求 DTO 只负责传输与校验, 响应 DTO 只负责输出投影; 模型绑定是可选显式转换, 不自动写入数据库。写入模型、查询实体仍由业务代码显式完成; 路径参数解析为 ORM 实体属于长期搁置项, 见 [待规划与观察项](待规划)。
 
 ## 示例
 
@@ -179,6 +254,7 @@ final class UserSummary implements ResponseDtoInterface {
 - `POST /demo/dto/scene/update`, JSON 正文 `{"user_name":"alice"}`: update 场景跳过令牌校验
 - `POST /demo/dto/source?from_get=Q`, JSON 正文 `{"from_post":"P"}`: 类级只读查询串, `from_post` 字段单独读表单体
 - `POST /demo/dto/upload`, `multipart/form-data`, 文件字段 `file`: 上传文件装配, 校验数据为文件数量
+- `GET /demo/dto/model?user_name=alice&age=20&status=1&token=ignored`: 请求 DTO 通过 `#[MapFrom('user_name')]` 与 `#[MapTo('name')]` 映射后转为 `app\demo\model\User` 实例(未保存), 响应 DTO 通过 `#[MapFrom('name')]` 读取并输出; `token` 不在模型 `$fillable` 中, 不进入模型属性
 
 源码见 `AdminService/app/demo/controller/DtoDemo.php` 与 `AdminService/app/demo/dto/`。
 
