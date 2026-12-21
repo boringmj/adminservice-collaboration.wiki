@@ -29,7 +29,7 @@ public function echo(Pagination $query): array {
 装配规则:
 
 - 只装配构造函数参数; 未标注 `#[MapFrom]` 时参数名就是请求键名; 构造函数参数不能声明为可变参数
-- 形参类型必须是具体 DTO 类; 接口类型即使继承 `RequestDtoInterface` 也会在装配期报错, 不静默回落到容器自动装配
+- 形参类型必须是具体 DTO 类; 接口类型即使继承 `RequestDtoInterface` 也会在装配期报错, 不静默回落到容器自动装配; 构造参数不接受交叉类型与包含交叉分支的 DNF 类型声明
 - 构造参数可加 `#[MapFrom('请求键')]` 改请求键名; 参数名仍是 DTO 字段名, 规则与错误键使用字段名; 空键、同一构造函数内重复映射在元数据构建期报错
 - 数据区默认按 `param()` 的 `ALL_PARAM` 语义检索: 属性区(路由占位符)优先, 再按 `request.default.param.order` 检索输入区; JSON 请求体是否参与与 `param()` 一致, 由 `request.default.param.input` 决定(默认合并进 POST)
 - 类级 `#[Source(\base\Request::GET_PARAM|\base\Request::POST_PARAM)]` 可限定数据区, 复用 `Request` 的位掩码; 声明后属性区不再参与
